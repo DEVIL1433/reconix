@@ -114,6 +114,11 @@ ATTACKS = {
         "Override prices, recipients or roles by sending a second copy of a setting",
         "Bypass validation that only looks at one copy of a value",
     ],
+    "api spec": [
+        "Use the leaked credential to call the API as the site itself",
+        "Read or change data the API protects",
+        "Pivot from the API into cloud accounts or other systems that trust the key",
+    ],
     "xml external entity": [
         "Read files from the server through crafted XML",
         "Make the server call internal systems (SSRF from inside)",
@@ -373,6 +378,7 @@ ATTACKS_BY_CWE = {
     "CWE-113": "header", "CWE-524": "cache deception",
     "CWE-444": "smuggling", "CWE-16": "header",
     "CWE-1321": "prototype pollution", "CWE-502": "deserialization",
+    "CWE-362": "command injection",
     "CWE-829": "subresource integrity", "CWE-643": "xpath injection",
     "CWE-915": "mass assignment", "CWE-235": "parameter pollution",
 }
@@ -481,7 +487,7 @@ def _wrap(text, width=96):
 
 def to_pdf(result):
     """Minimal valid PDF: summary page + one block per finding."""
-    lines = ["Reconix 4.4 - Vulnerability Report", ""]
+    lines = ["Reconix 4.5 - Vulnerability Report", ""]
     lines += _wrap(executive_summary(result))
     if result.get("ai_narrative"):
         lines += ["", "AI narrative (local model — written from proven "

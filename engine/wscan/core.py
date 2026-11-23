@@ -47,6 +47,8 @@ REMEDIATION = {
     "React Server Components": "Upgrade react-server-dom-* to the latest patched release (19.2.3 or newer) and take the matching Next.js release; until patched, block Next-Action POST bodies containing __proto__ or constructor:constructor at the edge.",
     "Parameter Pollution": "Reject duplicate scalar parameters outright; decide explicitly which parameters may repeat, and always validate the exact value the app actually uses.",
     "Subdomain Takeover": "Remove the dangling DNS record or reclaim the name on the service.",
+    "Apache HTTP/2": "Upgrade Apache to 2.4.71 or newer; if you cannot upgrade yet, switch HTTP/2 off (remove h2/h2c from the Protocols directive) until patched.",
+    "API Spec": "Remove the secret from the published spec and rotate it; never put real credentials in API documentation, and restrict spec endpoints to authenticated users.",
     "Secret Exposed": "Rotate the credential, remove it from the bundle/source map, never ship secrets client-side.",
 }
 

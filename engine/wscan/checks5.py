@@ -32,6 +32,7 @@ import string
 import urllib.parse
 
 from .core import params_of, with_param
+from .jssecrets import find_secrets_in_text
 
 PP_MARKER = "reconixpp7x"
 DESER_MARKER = "reconixd7x"
@@ -388,3 +389,58 @@ def react2shell_check(ctx, url):
                   param="", resp=r, cwe="CWE-502",
                   payload=body.decode(errors="replace"))
             return
+
+
+# ------------------------------------------------------- API spec secrets
+# OpenAPI / Swagger specs are public documentation — and teams
+# routinely paste real credentials into them (example requests,
+# server URLs with embedded keys, default auth values). The engine
+# already flags a reachable spec as Info, but never reads what is
+# inside it. This check fetches the usual spec locations, verifies
+# the body really is an API spec (openapi/swagger marker — a 404 page
+# or an unrelated JSON file never qualifies), and runs the same masked
+# secret scan the JavaScript check uses. A match IS the proof: the
+# secret text sits in a publicly served file at a stated line.
+# Masked display only; resp=None so the raw body is never stashed.
+_SPEC_PATHS = ("/openapi.json", "/swagger.json", "/v3/api-docs",
+               "/api-docs", "/swagger/v1/swagger.json", "/api/docs",
+               "/docs/openapi.json", "/openapi.yaml", "/swagger.yaml")
+_SPEC_MARKER = re.compile(r'"(openapi|swagger)"\s*:\s*"[23]\.')
+_MAX_SPEC_CHARS = 512000
+
+
+def apispec_check(ctx, base_url):
+    """Secrets in a public OpenAPI/Swagger spec. Never raises."""
+    client, F = ctx.client, ctx.findings
+    seen = set()
+    for path in _SPEC_PATHS:
+        url = urllib.parse.urljoin(
+            base_url.rstrip("/") + "/", path.lstrip("/"))
+        try:
+            r = client.fetch(url)
+        except Exception:
+            continue
+        if r.status != 200 or not r.body:
+            continue
+        body = r.body[:_MAX_SPEC_CHARS]
+        if not _SPEC_MARKER.search(body):
+            continue
+        for rec in find_secrets_in_text(body, url):
+            key = (rec["kind"], rec["masked"])
+            if key in seen:
+                continue
+            seen.add(key)
+            F.add(rec["severity"],
+                  f"Secret in Public API Spec: {rec['kind']}", url,
+                  f"A {rec['kind']} is written into the site's public "
+                  f"API documentation at line {rec['line']}. Anyone can "
+                  "download this spec — no login needed — and use the "
+                  "credential to call the API as the site. The value "
+                  "below is MASKED (first/last characters only) — "
+                  "rotate the credential if it is real, remove it "
+                  "from the spec, and never put real credentials in "
+                  "API documentation.",
+                  proof=f"{rec['masked']}  (line {rec['line']}: "
+                        f"{rec['context'][:200]})",
+                  param=rec["masked"], resp=None, cwe="CWE-798",
+                  dedupe_key=("apispec", rec["kind"], url, rec["line"]))

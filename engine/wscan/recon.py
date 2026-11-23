@@ -58,6 +58,152 @@ CVE_MAP = [
     (r"nginx/1\.[0-9]\.", "OLD", "Info", "Very old nginx branch; check patch level."),
 ]
 
+# Apache HTTP/2 RCE (CVE-2026-119618, CVSS 9.8, CWE-362) — disclosed
+# 2026-11-11, fixed in httpd 2.4.71. A race in mod_http2's
+# assign_headers() corrupts heap memory when an HTTP/2 request has no
+# body, a Content-Type and no Content-Length; it only bites when
+# HTTP/2 is actually enabled (h2 / h2c in the Protocols directive).
+# The trigger request itself corrupts memory and can crash the worker,
+# so this check NEVER sends it — detection is the two conditions a
+# safe scanner can observe from outside: a banner version inside the
+# affected range AND a negotiated HTTP/2 session (ALPN "h2" on TLS, or
+# a 101 to an h2c upgrade on cleartext). Both conditions must hold;
+# a version match with HTTP/2 off is not reported.
+_APACHE_HTTP2_CVE = "CVE-2026-119618"
+_APACHE_HTTP2_RANGE = ((2, 4, 55), (2, 4, 70))
+_APACHE_RE = re.compile(r"Apache/(\d+)\.(\d+)\.(\d+)")
+
+
+def parse_apache_version(text):
+    """Banner/fingerprint text -> (major, minor, patch) or None."""
+    m = _APACHE_RE.search(text or "")
+    if not m:
+        return None
+    try:
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _version_in_range(version, low, high):
+    return version is not None and low <= version <= high
+
+
+def negotiated_alpn(host, port, timeout=6):
+    """ALPN protocol the server selects on a TLS handshake, or None.
+
+    Offers h2 first, then http/1.1 — exactly what a browser does.
+    Never raises; a failed handshake yields None (no finding).
+    """
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        ctx.set_alpn_protocols(["h2", "http/1.1"])
+    except Exception:
+        return None
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as s:
+                return s.selected_alpn_protocol()
+    except Exception:
+        return None
+
+
+def h2c_supported(host, port, path="/", timeout=6):
+    """True when the server answers 101 to a cleartext h2c upgrade.
+
+    Sends one plain GET for `path` with Upgrade: h2c and reads only
+    the status line — no HTTP/2 frames are ever sent, so nothing is
+    desynced. The path is the URL the banner came from, so a fixture
+    (or vhost) that only offers the upgrade on that path is probed
+    correctly.
+    """
+    target = path or "/"
+    req = (f"GET {target} HTTP/1.1\r\nHost: {host}\r\n"
+           "Connection: Upgrade, HTTP2-Settings\r\n"
+           "Upgrade: h2c\r\n"
+           "HTTP2-Settings: AAMAAABkAAQAAP__\r\n\r\n").encode()
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as s:
+            s.sendall(req)
+            s.settimeout(timeout)
+            data = b""
+            while b"\r\n" not in data and len(data) < 4096:
+                chunk = s.recv(1024)
+                if not chunk:
+                    break
+                data += chunk
+            return data.startswith(b"HTTP/1.1 101")
+    except Exception:
+        return False
+
+
+def apache_http2_rce_check(ctx, base, fingerprint):
+    """Apache HTTP/2 RCE exposure (CVE-2026-119618). Never raises.
+
+    Needs BOTH: an Apache banner version in 2.4.55-2.4.70 AND HTTP/2
+    negotiated (ALPN h2 on https, h2c 101 on http). The finding is
+    banner-based (distro backports possible) — same confidence and
+    caveat as the CVE_MAP entries above.
+    """
+    F = ctx.findings
+    fingerprint = fingerprint or {}
+    texts = list(fingerprint.get("tech") or [])
+    gen = fingerprint.get("generator") or ""
+    if gen:
+        texts.append(gen)
+    for name, ver in (fingerprint.get("versions") or {}).items():
+        if name and ver:
+            texts.append(f"{name}/{ver}")
+    hay = " ".join(texts)
+    version = parse_apache_version(hay)
+    if not _version_in_range(version, *_APACHE_HTTP2_RANGE):
+        return
+    parts = urllib.parse.urlsplit(base or "")
+    host = parts.hostname or ""
+    if not host:
+        return
+    scheme = (parts.scheme or "http").lower()
+    if scheme == "https":
+        proto = negotiated_alpn(host, parts.port or 443)
+        http2_on = proto == "h2"
+        evidence = (f"Server: Apache/{'.'.join(map(str, version))}; "
+                    f"TLS ALPN negotiated '{proto}'")
+    else:
+        http2_on = h2c_supported(host, parts.port or 80,
+                                 parts.path or "/")
+        evidence = (f"Server: Apache/{'.'.join(map(str, version))}; "
+                    "server answered 101 Switching Protocols to an "
+                    "h2c upgrade" if http2_on else
+                    f"Server: Apache/{'.'.join(map(str, version))}; "
+                    "no h2c upgrade offered")
+    if not http2_on:
+        return
+    distro = any(d in hay for d in
+                 ("Debian", "Ubuntu", "Red Hat", "CentOS", "(Win32)"))
+    F.add("Critical",
+          f"Apache HTTP/2 RCE Exposure ({_APACHE_HTTP2_CVE})", base,
+          "This server runs Apache "
+          f"{'.'.join(map(str, version))} with HTTP/2 switched on. "
+          "That combination is exposed to a critical remote code "
+          "execution flaw in the HTTP/2 module "
+          f"({_APACHE_HTTP2_CVE}, CVSS 9.8): a crafted HTTP/2 request "
+          "can corrupt the server's memory and run commands. "
+          "Upgrade Apache to 2.4.71 or newer, or switch HTTP/2 off "
+          "until you can. Evidence: " + evidence + ". "
+          "CONFIDENCE: this match is banner/version-based. "
+          + ("The banner indicates a distribution build — distro "
+             "vendors BACKPORT security fixes without changing the "
+             "version string, so this may already be patched. "
+             "Verify before reporting."
+             if distro else
+             "Confirm the exact build before reporting."),
+          proof=evidence,
+          confidence="Possible (banner-based)",
+          cwe="CWE-362",
+          dedupe_key=("cve", _APACHE_HTTP2_CVE, "http2"))
+
 
 def _is_ip(host):
     try:
@@ -85,7 +231,7 @@ def subdomain_enum(domain, timeout=4):
     try:
         req = urllib.request.Request(
             f"https://crt.sh/?q=%25.{domain}&output=json",
-            headers={"User-Agent": "Reconix/4.4"})
+            headers={"User-Agent": "Reconix/4.5"})
         with urllib.request.urlopen(req, timeout=8) as r:
             for entry in json.loads(r.read().decode(errors="replace")):
                 for name in entry.get("name_value", "").split("\n"):
@@ -280,6 +426,13 @@ def run_recon(ctx, base):
                   proof=f"matched {pat} in fingerprint: {tech_str[:160]}",
                   confidence="Possible (banner-based)",
                   cwe="CWE-1104", dedupe_key=("cve", cve, pat))
+    # Apache HTTP/2 RCE (CVE-2026-119618): version in the affected
+    # range AND HTTP/2 actually negotiated — one safe probe each, and
+    # a failed probe is a pass, never a finding.
+    try:
+        apache_http2_rce_check(ctx, base, recon["fingerprint"])
+    except Exception as e:
+        emit(f"Apache HTTP/2 check partial failure: {e}")
     emit("Recon: port scan (top ports)")
     scan_ports = list(dict.fromkeys(COMMON_PORTS + [port]))
     recon["ports"] = port_scan(host, ports=scan_ports)

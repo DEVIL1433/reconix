@@ -1,3 +1,23 @@
+**New in 4.5 (weekly improvement, 2026-11-23):** two genuinely missing
+checks, both proof-guarded. **Apache HTTP/2 RCE exposure
+(CVE-2026-119618, CVSS 9.8)** — disclosed 11 Nov 2026, fixed in httpd
+2.4.71: a race in mod_http2 can corrupt memory and run commands, but
+only when HTTP/2 is switched on. The trigger request itself can crash
+the server, so this check never sends it — it only reports when BOTH
+conditions are observed from outside: a banner version in the affected
+range (2.4.55–2.4.70) AND a negotiated HTTP/2 session (ALPN `h2` on
+TLS, or a 101 answer to an `h2c` upgrade on cleartext). A version
+match with HTTP/2 off never flags, and the finding carries the usual
+banner-based confidence note (distro backports possible). **Secrets
+in public API specs** — the engine already flagged a reachable
+OpenAPI/Swagger spec as Info but never read what was inside it. The
+new check fetches the usual spec locations, verifies the body really
+is a spec (`openapi`/`swagger` marker), and runs the same masked
+secret scan as the JavaScript check — a match is reported masked,
+with file and line number. A 404 page or unrelated JSON never
+qualifies, and example/placeholder values never flag.
+Tests: 16 new, full suite 324/324 green.
+
 **New in 4.4 (weekly improvement, 2026-11-16):** two genuinely missing
 checks, both proof-guarded. **React Server Components RCE — React2Shell
 (CVE-2025-55182, CVSS 10.0, CISA KEV)** — the year's biggest web RCE was
@@ -56,7 +76,7 @@ professional redesign; **4.1** — Scan and VAPT as entirely separate
 tabs. Proof-before-reporting is untouched throughout: Nuclei matches
 and CVE advisories are labelled advisory-only, never findings.
 
-# Reconix 4.4 — Deep Web Vulnerability Scanner + EASM
+# Reconix 4.5 — Deep Web Vulnerability Scanner + EASM
 
 **New in 3.31 (weekly improvement, 2026-11-02):** two genuinely missing
 checks, both proof-guarded. **Third-party Subresource Integrity** —
@@ -395,6 +415,9 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   React Server Components RCE (React2Shell, CVE-2025-55182 — proven by
   computed arithmetic returned in the redirect header),
   HTTP Parameter Pollution (duplicate-parameter validation bypass),
+  Apache HTTP/2 RCE exposure (CVE-2026-119618 — banner version in range
+  AND negotiated HTTP/2, never the crashing trigger request),
+  secrets in public OpenAPI/Swagger specs (masked, line-level),
   session pre-auth issuance, cache poisoning, rate-limit burst, race burst,
   sensitive-path discovery.
 - **Access control**: IDOR via dual-session replay (second cookie and/or

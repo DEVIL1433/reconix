@@ -182,12 +182,21 @@ _RULES = [
     (("open port", "exposed service", "port scan"),
      "A service is reachable from the internet that usually should not be. "
      "Each open service is another door an attacker can try."),
+    (("http/2", "http2"),
+     "The web server runs an old Apache version with HTTP/2 switched "
+     "on. That exact combination has a known flaw that can let an "
+     "attacker run commands on the server, so it needs an upgrade or "
+     "HTTP/2 switched off."),
     (("vulnerable", "cve-", "outdated"),
      "The software shows a version with known security holes. Attackers "
      "can look up ready-made attacks for that exact version."),
     (("stack trace", "error message", "debug"),
      "The website shows detailed internal error messages. These reveal how "
      "the system is built and help attackers plan their next step."),
+    (("api spec",),
+     "The site's public API documentation contains a real secret key. "
+     "Anyone can download that document and use the key to call the "
+     "API as the site."),
     (("source map", "secret", "api key", "source code"),
      "Material meant only for the server (keys, code details, or settings) "
      "is visible to visitors. Attackers can use it to get deeper access."),

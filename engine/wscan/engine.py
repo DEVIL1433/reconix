@@ -27,7 +27,7 @@ from .report3 import group_findings, risk_score
 PROFILES = {
     "quick": ["recon", "headers", "dom", "cors", "hostheader", "passive",
               "discovery", "graphql", "jwt", "csrf", "rules", "bypass403",
-              "rsc"],
+              "rsc", "apispec"],
     "full": ["recon", "headers", "dom", "cors", "hostheader", "passive",
              "takeover", "cloud", "cms",
              "sqli", "xss", "cmdi", "ssti", "lfi", "redirect", "crlf", "ssrf",
@@ -36,7 +36,7 @@ PROFILES = {
              "cachepoison", "ratelimit", "race", "rules", "api",
              "browser", "matrix", "extrecon", "smuggling", "websocket",
              "bypass403", "bizlogic", "proof", "chains",
-             "protopollution", "deser", "xpath", "hpp", "rsc"],
+             "protopollution", "deser", "xpath", "hpp", "rsc", "apispec"],
     "api": ["recon", "headers", "cors", "passive", "graphql", "jwt", "api",
             "ratelimit", "rules", "websocket", "smuggling", "bypass403",
             "deser"],
@@ -763,6 +763,14 @@ def run_scan(target, opts=None, on_event=None):
             checks5.react2shell_check(ctx, target)
         except Exception as e:
             emit("phase", f"React2Shell check partial failure: {e}")
+    if "apispec" in enabled and not ctx.stop.is_set():
+        # Secrets in a public OpenAPI/Swagger spec: the check only
+        # reads the usual spec locations and only reports masked
+        # secrets found in a verified spec document.
+        try:
+            checks5.apispec_check(ctx, target)
+        except Exception as e:
+            emit("phase", f"API spec check partial failure: {e}")
     if "rules" in enabled:
         loaded = rules_mod.load_rules(opts.get("rules_dir"))
         if loaded:

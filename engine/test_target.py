@@ -95,6 +95,7 @@ class H(BaseHTTPRequestHandler):
                 <a href="/vault">Vault</a> <a href="/console">Console</a> <a href="/internal">Internal</a>
                 <a href="/crlf?h=hello">CRLF test</a>
                 <a href="/next">Next.js app</a> <a href="/echo?q=hello">Echo</a>
+                <a href="/openapi.json">API spec</a> <a href="/apache">Apache</a>
                 <script src="/static/app.js"></script>
                 <p>Reset your password: <a href="http://{host}/reset">here</a></p>
                 <form action="/search" method="get"><input name="q">
@@ -239,9 +240,14 @@ class H(BaseHTTPRequestHandler):
                 else:
                     self._send(200, "<html><body>invalid token</body></html>")
         elif path == "/openapi.json":
+            # 4.5 fixture: a real-looking spec that leaks a (FAKE) AWS
+            # key in its servers URL — the apispec check must flag it
+            # (masked). AKIAZZZZ111122223333 is not a real credential.
             self._send(200, json.dumps({
                 "openapi": "3.0.0",
                 "info": {"title": "Items API", "version": "1.0"},
+                "servers": [{"url": "https://api.example.com/v1"
+                                    "?api_key=AKIAZZZZ111122223333"}],
                 "paths": {"/api/items": {
                     "get": {"parameters": [{
                         "name": "id", "in": "query",
@@ -421,6 +427,22 @@ class H(BaseHTTPRequestHandler):
             raw = ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
                    f"X-Echo: {val}\r\nContent-Length: 2\r\n\r\nok")
             self.wfile.write(raw.encode("utf-8", errors="replace"))
+        elif path == "/apache":
+            # 4.5 fixture: Apache 2.4.63 (in the CVE-2026-119618 range)
+            # with HTTP/2 offered via h2c upgrade. Raw response so the
+            # Server banner is exactly Apache/2.4.63 (BaseHTTPRequest
+            # Handler would add its own Server header otherwise).
+            if self.headers.get("Upgrade", "").lower() == "h2c":
+                self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\n"
+                                 b"Upgrade: h2c\r\n"
+                                 b"Connection: Upgrade\r\n\r\n")
+            else:
+                body = b"<html><body>Apache test page</body></html>"
+                raw = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
+                       b"Server: Apache/2.4.63\r\n"
+                       b"Content-Length: " + str(len(body)).encode() +
+                       b"\r\n\r\n" + body)
+                self.wfile.write(raw)
         elif path == "/next":
             # Simulated Next.js app with React Server Components
             # (vulnerable to React2Shell, CVE-2025-55182): a POST
