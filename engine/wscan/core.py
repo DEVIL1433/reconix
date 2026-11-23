@@ -44,6 +44,8 @@ REMEDIATION = {
     "Subresource Integrity": "Add an integrity hash (sha384) plus crossorigin=\"anonymous\" to every cross-origin script/stylesheet, or self-host the file. Regenerate the hash whenever the file changes.",
     "XPath Injection": "Never build XPath queries by concatenating user input. Use parameterized/variable-bound XPath queries, or validate the input against an allow-list before use.",
     "Mass Assignment": "Allow-list the fields each endpoint accepts and reject anything else; never bind request data straight onto the stored object (use explicit field mapping / DTOs).",
+    "React Server Components": "Upgrade react-server-dom-* to the latest patched release (19.2.3 or newer) and take the matching Next.js release; until patched, block Next-Action POST bodies containing __proto__ or constructor:constructor at the edge.",
+    "Parameter Pollution": "Reject duplicate scalar parameters outright; decide explicitly which parameters may repeat, and always validate the exact value the app actually uses.",
     "Subdomain Takeover": "Remove the dangling DNS record or reclaim the name on the service.",
     "Secret Exposed": "Rotate the credential, remove it from the bundle/source map, never ship secrets client-side.",
 }

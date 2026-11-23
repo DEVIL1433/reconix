@@ -94,6 +94,7 @@ class H(BaseHTTPRequestHandler):
                 <a href="/admin/panel">Admin panel</a>
                 <a href="/vault">Vault</a> <a href="/console">Console</a> <a href="/internal">Internal</a>
                 <a href="/crlf?h=hello">CRLF test</a>
+                <a href="/next">Next.js app</a> <a href="/echo?q=hello">Echo</a>
                 <script src="/static/app.js"></script>
                 <p>Reset your password: <a href="http://{host}/reset">here</a></p>
                 <form action="/search" method="get"><input name="q">
@@ -420,6 +421,34 @@ class H(BaseHTTPRequestHandler):
             raw = ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
                    f"X-Echo: {val}\r\nContent-Length: 2\r\n\r\nok")
             self.wfile.write(raw.encode("utf-8", errors="replace"))
+        elif path == "/next":
+            # Simulated Next.js app with React Server Components
+            # (vulnerable to React2Shell, CVE-2025-55182): a POST
+            # carrying the Flight exploit markers runs the benign
+            # arithmetic in _prefix and returns the product in the
+            # x-action-redirect header — the vulnerable behaviour.
+            self._send(200, "<html><head><script id=\"__NEXT_DATA__\" "
+                            "type=\"application/json\">{}</script></head>"
+                            "<body><script src=\"/_next/static/chunks/"
+                            "app.js\"></script><h1>NextShop</h1>"
+                            "<a href=\"/echo?q=hello\">Echo</a>"
+                            "</body></html>",
+                       extra={"X-Powered-By": "Next.js"})
+        elif path == "/echo":
+            # HTTP Parameter Pollution fixture: reflects q HTML-encoded,
+            # except when q is sent twice — then the SECOND copy is
+            # reflected raw (the validation bypass).
+            pairs = urllib.parse.parse_qsl(parsed.query,
+                                           keep_blank_values=True)
+            vals = [v for k, v in pairs if k == "q"]
+            if len(vals) > 1:
+                out = vals[1]
+            elif vals:
+                import html as _html
+                out = _html.escape(vals[0])
+            else:
+                out = ""
+            self._send(200, f"<html><body><p>Echo: {out}</p></body></html>")
         elif path == "/.env":
             self._send(200, "DB_PASSWORD=supersecret\nAPI_KEY=abcd1234\n",
                        ctype="text/plain")
@@ -433,7 +462,26 @@ class H(BaseHTTPRequestHandler):
         raw = self.rfile.read(length)
         path = parsed.path
 
-        if path == "/login":
+        if path == "/next":
+            # Vulnerable React2Shell behaviour (see GET /next): run the
+            # benign arithmetic from the Flight payload and return the
+            # product in the x-action-redirect header.
+            body = raw.decode(errors="replace")
+            if self.headers.get("Next-Action") and \
+                    "resolved_model" in body and "__proto__" in body:
+                m = re.search(r"echo \$\(\((\d+)\*(\d+)\)\)", body)
+                if not m:
+                    m = re.search(r'powershell -c "(\d+)\*(\d+)"', body)
+                if m:
+                    product = int(m.group(1)) * int(m.group(2))
+                    self._send(200, "<html><body>ok</body></html>",
+                               extra={"x-action-redirect":
+                                      f"/login?a={product};push"})
+                    return
+            self._send(400, json.dumps(
+                {"error": "Invalid Flight payload"}),
+                ctype="application/json")
+        elif path == "/login":
             data = dict(urllib.parse.parse_qsl(raw.decode(errors="replace")))
             user = data.get("user", "")
             pw = data.get("pass", "")

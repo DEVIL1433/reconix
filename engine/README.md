@@ -1,3 +1,21 @@
+**New in 4.4 (weekly improvement, 2026-11-16):** two genuinely missing
+checks, both proof-guarded. **React Server Components RCE — React2Shell
+(CVE-2025-55182, CVSS 10.0, CISA KEV)** — the year's biggest web RCE was
+not covered: a crafted Flight-protocol POST can make a vulnerable Next.js
+server run commands with no login. The new check sends the public scanner
+probe (one benign `echo $((A*B))` with random operands) and only reports
+when the exact pre-computed product comes back in the `x-action-redirect`
+header — a patched server answers with an error and no redirect, so patched
+apps never flag; the probe runs only after the target fingerprints as
+Next.js, so other apps never see it. **HTTP Parameter Pollution (CWE-235)**
+— sending the same query parameter twice can make a filter check one copy
+while the app uses the other. The check sends an inert marker alone and
+duplicated; it only reports when the marker comes back raw (unencoded) in
+a duplicated request while the single-value request encodes it, confirmed
+on re-request. Consistently using the first or last value is normal
+framework behaviour and never flags.
+Tests: 8 new, full suite 308/308 green.
+
 **New in 4.3 (weekly improvement, 2026-11-09):** two genuinely missing
 checks, both proof-guarded. **Mass assignment (BOPLA, CWE-915)** — the
 API fuzzer now tries to smuggle undeclared fields (`role`, `is_admin`,
@@ -38,7 +56,7 @@ professional redesign; **4.1** — Scan and VAPT as entirely separate
 tabs. Proof-before-reporting is untouched throughout: Nuclei matches
 and CVE advisories are labelled advisory-only, never findings.
 
-# Reconix 4.3 — Deep Web Vulnerability Scanner + EASM
+# Reconix 4.4 — Deep Web Vulnerability Scanner + EASM
 
 **New in 3.31 (weekly improvement, 2026-11-02):** two genuinely missing
 checks, both proof-guarded. **Third-party Subresource Integrity** —
@@ -374,6 +392,9 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   GraphQL introspection, CORS, open redirect, CRLF, host-header injection,
   CSRF (no-token + auto-submit PoC), NoSQL operator injection, LDAPi,
   XPath injection (error + boolean differential),
+  React Server Components RCE (React2Shell, CVE-2025-55182 — proven by
+  computed arithmetic returned in the redirect header),
+  HTTP Parameter Pollution (duplicate-parameter validation bypass),
   session pre-auth issuance, cache poisoning, rate-limit burst, race burst,
   sensitive-path discovery.
 - **Access control**: IDOR via dual-session replay (second cookie and/or

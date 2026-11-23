@@ -611,6 +611,82 @@ def xpath_url(ctx, url):
                     break
 
 
+def hpp_url(ctx, url):
+    """HTTP Parameter Pollution (CWE-235) — the duplicate-parameter
+    validation bypass: when the same query parameter is sent twice,
+    different layers of a stack can disagree about which copy counts.
+    A WAF or filter may validate the first copy while the app uses
+    the second, so harmful input slips past the checks.
+
+    Proof (following the PCIScan check-28 design): an inert marker —
+    a custom HTML element with no JavaScript, event handlers or
+    external resources — is sent (1) alone, (2) second after a safe
+    value, and (3) first before a safe value. The finding needs the
+    marker to come back RAW (unencoded) in a duplicated request
+    while the single-value request encodes it, confirmed by
+    re-sending the winning duplicate once. Consistently using the
+    first or the last value is normal framework behaviour, not a
+    vulnerability, so a pure first/last difference never flags; and
+    a marker that is already raw in the single request is reflected-
+    XSS territory (owned by xss_url), not HPP."""
+    client, F = ctx.client, ctx.findings
+    for name, _orig in params_of(url):
+        token = "RX-HPP-" + uuid.uuid4().hex[:8]
+        marker = "<rxhpp>" + token + "</rxhpp>"
+        safe = "rxhppsafe"
+        single = client.fetch(with_param(url, name, marker))
+        if not single.status or not single.body:
+            continue
+        if marker in (single.body or ""):
+            continue  # already reflected raw alone: XSS, not HPP
+        dup_url = _with_dup_param(url, name, safe, marker)
+        dup_url_rev = _with_dup_param(url, name, marker, safe)
+        for cand in (dup_url, dup_url_rev):
+            r = client.fetch(cand)
+            if not r.status or not r.body:
+                continue
+            if marker not in r.body:
+                continue
+            confirm = client.fetch(cand)
+            if not confirm.status or marker not in (confirm.body or ""):
+                continue
+            order = ("second" if cand == dup_url else "first")
+            F.add("Medium",
+                  "HTTP Parameter Pollution — validation bypass", url,
+                  f"Parameter '{name}' is handled differently when it "
+                  f"is sent twice: the single-value request encodes the "
+                  f"value, but the duplicated request returns it raw. "
+                  f"A filter that checks one copy while the app uses "
+                  f"the other can be bypassed.",
+                  proof=f"Inert marker {marker} returned raw when "
+                        f"sent as the {order} duplicate, but encoded "
+                        f"when sent alone (confirmed on re-request)",
+                  param=name, resp=r, cwe="CWE-235",
+                  payload=cand.split("?", 1)[1] if "?" in cand else "")
+            break
+
+
+def _with_dup_param(url, name, first, second):
+    """Rebuild the URL with `name` appearing twice (first, then
+    second), keeping every other parameter untouched."""
+    parts = urllib.parse.urlsplit(url)
+    pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    out = []
+    replaced = False
+    for k, v in pairs:
+        if k == name and not replaced:
+            out.append((k, first))
+            out.append((k, second))
+            replaced = True
+        else:
+            out.append((k, v))
+    if not replaced:
+        out.append((name, first))
+        out.append((name, second))
+    return urllib.parse.urlunsplit(
+        parts._replace(query=urllib.parse.urlencode(out)))
+
+
 def cors_check(ctx, url):
     client, F = ctx.client, ctx.findings
     origin = "https://evil.attacker.example"

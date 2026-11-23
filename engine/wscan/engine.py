@@ -26,7 +26,8 @@ from .report3 import group_findings, risk_score
 
 PROFILES = {
     "quick": ["recon", "headers", "dom", "cors", "hostheader", "passive",
-              "discovery", "graphql", "jwt", "csrf", "rules", "bypass403"],
+              "discovery", "graphql", "jwt", "csrf", "rules", "bypass403",
+              "rsc"],
     "full": ["recon", "headers", "dom", "cors", "hostheader", "passive",
              "takeover", "cloud", "cms",
              "sqli", "xss", "cmdi", "ssti", "lfi", "redirect", "crlf", "ssrf",
@@ -35,7 +36,7 @@ PROFILES = {
              "cachepoison", "ratelimit", "race", "rules", "api",
              "browser", "matrix", "extrecon", "smuggling", "websocket",
              "bypass403", "bizlogic", "proof", "chains",
-             "protopollution", "deser", "xpath"],
+             "protopollution", "deser", "xpath", "hpp", "rsc"],
     "api": ["recon", "headers", "cors", "passive", "graphql", "jwt", "api",
             "ratelimit", "rules", "websocket", "smuggling", "bypass403",
             "deser"],
@@ -593,6 +594,8 @@ def run_scan(target, opts=None, on_event=None):
         url_checks.append(checks5.deser_url)
     if "xpath" in enabled:
         url_checks.append(checks.xpath_url)
+    if "hpp" in enabled:
+        url_checks.append(checks.hpp_url)
     if url_checks and not ctx.stop.is_set():
         emit("phase", f"Active checks on {len(param_urls)} parameterized "
                       f"URLs ({len(url_checks)} check types)...")
@@ -753,6 +756,13 @@ def run_scan(target, opts=None, on_event=None):
         checks3.smuggling_check(ctx, target)
     if "jwt" in enabled:
         checks.jwt_check(ctx, pages)
+    if "rsc" in enabled and not ctx.stop.is_set():
+        # React2Shell (CVE-2025-55182): gated on a Next.js fingerprint
+        # inside the check, so non-RSC targets cost one GET and no probe.
+        try:
+            checks5.react2shell_check(ctx, target)
+        except Exception as e:
+            emit("phase", f"React2Shell check partial failure: {e}")
     if "rules" in enabled:
         loaded = rules_mod.load_rules(opts.get("rules_dir"))
         if loaded:

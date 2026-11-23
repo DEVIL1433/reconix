@@ -95,6 +95,15 @@ _RULES = [
      "The website passes what a user types straight into its XML search. "
      "An attacker can rewrite that search and pull out records they "
      "should not see."),
+    (("react2shell", "react server components"),
+     "The website's React framework rebuilds data the server receives "
+     "without checking it properly. One crafted request can make the "
+     "server run the attacker's commands — no login needed — so the "
+     "whole server is at risk."),
+    (("parameter pollution",),
+     "The website gets confused when the same setting is sent twice. "
+     "One safety check looks at the first copy while the app uses the "
+     "second, so harmful input can slip past the checks."),
     (("deserialization", "insecure deserialization"),
      "The app rebuilds objects from text a user sends, without checking "
      "it first. A crafted object can make the server run the attacker's "

@@ -31,6 +31,8 @@ EXPLAIN = {
     "cache poisoning": "Attackers may be able to poison the shared cache so every visitor receives malicious content.",
     "prototype pollution": "Attackers can change values the app trusts — prices, roles, admin flags — by polluting the shared object every other object is built from.",
     "deserialization": "Attackers can make the server rebuild a crafted object from user input, which can lead to running code on the server itself.",
+    "react server components": "One crafted request can make the server run the attacker's commands with no login — the React framework rebuilds data it receives without checking it properly (CVE-2025-55182, React2Shell).",
+    "parameter pollution": "Sending the same setting twice can confuse the site: a filter checks one copy while the app uses the other, so harmful input slips past the checks.",
     "rate limiting": "Nothing slows down automated guessing, so passwords or codes can be tried millions of times.",
     "tls": "The encryption certificate has a problem, which can expose traffic or trigger browser warnings.",
     "certificate": "The encryption certificate has a problem, which can expose traffic or trigger browser warnings.",
@@ -101,6 +103,16 @@ ATTACKS = {
         "Read files and secrets from the server process",
         "Delete or change data the app trusts",
         "Take the server over completely in the worst case",
+    ],
+    "react server components": [
+        "Run any command on the server with a single crafted request, no login needed",
+        "Read files, secrets and environment variables from the server",
+        "Use the server as a stepping stone into the internal network",
+    ],
+    "parameter pollution": [
+        "Slip harmful input past a filter that only checks the first copy of a setting",
+        "Override prices, recipients or roles by sending a second copy of a setting",
+        "Bypass validation that only looks at one copy of a value",
     ],
     "xml external entity": [
         "Read files from the server through crafted XML",
@@ -362,7 +374,7 @@ ATTACKS_BY_CWE = {
     "CWE-444": "smuggling", "CWE-16": "header",
     "CWE-1321": "prototype pollution", "CWE-502": "deserialization",
     "CWE-829": "subresource integrity", "CWE-643": "xpath injection",
-    "CWE-915": "mass assignment",
+    "CWE-915": "mass assignment", "CWE-235": "parameter pollution",
 }
 
 
@@ -469,7 +481,7 @@ def _wrap(text, width=96):
 
 def to_pdf(result):
     """Minimal valid PDF: summary page + one block per finding."""
-    lines = ["Reconix 4.3 - Vulnerability Report", ""]
+    lines = ["Reconix 4.4 - Vulnerability Report", ""]
     lines += _wrap(executive_summary(result))
     if result.get("ai_narrative"):
         lines += ["", "AI narrative (local model — written from proven "
