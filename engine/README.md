@@ -1,3 +1,39 @@
+**New in 4.6 (weekly improvement, 2026-11-30):** two genuinely missing
+checks, both proof-guarded. **NGINX HTTP/2 RCE exposure — "nginx2root"
+(CVE-2026-123007, CVSS 4.0 9.2)** — disclosed 18 Nov 2026, fixed in
+nginx 1.30.7 (stable) / 1.31.9 (mainline): an integer underflow in
+HTTP/2 flow-control accounting can corrupt memory and run commands,
+and it only bites when HTTP/2 is switched on. The public proof needs
+~128 GB of crafted HTTP/2 traffic against one exact build, so this
+check never sends it — it only reports when BOTH conditions are
+observed from outside: a banner version in the affected range
+(1.9.5–1.30.6 or 1.31.0–1.31.8; the fixed releases sit inside the
+naive span, so the range test excludes them) AND a negotiated HTTP/2
+session (ALPN `h2` on TLS, or a 101 answer to an `h2c` upgrade on
+cleartext). A second flaw in the same release (CVE-2026-123633, also
+9.2) is noted when the version is in its range too. **PHP session RCE
+exposure — "phpAfterShell" (CVE-2026-126714, CVSS 4.0 9.2)** — disclosed
+19 Nov 2026, fixed in PHP 8.2.36 / 8.3.37 / 8.4.28 / 8.5.13 / 8.6.0: a
+race in the default file-based session handler splices old and new
+session data, and the spliced data is then deserialized — object
+injection that runs code in the web worker. Proving it needs
+corrupting live session files, so this check never probes it — it
+only reports a disclosed PHP version in the affected ranges (8.2.0–
+8.2.35, 8.3.0–8.3.36, 8.4.0–8.4.27, 8.5.0–8.5.12, 8.6.0 release
+candidates; 8.1 is affected with no fix). Both findings carry the
+usual banner-based confidence note (distro backports possible).
+**Drupal installer exposure (CVE-2026-136716, CVSS 9.8, CISA KEV,
+actively exploited)** — disclosed 25 Nov 2026, fixed in Drupal
+10.6.23 / 11.3.23 / 11.4.14: sites left in unusual or incomplete
+install states stay open to full takeover through the installer, even
+after last week's fix. The check runs only on Drupal-fingerprinted
+sites and only reports when a read-only GET of `install.php` returns
+the live installer UI (profile/database/site setup steps) — a healthy
+site redirects to the front page or answers "already installed", and
+a known-patched version never flags. Nothing is ever submitted to the
+installer.
+Tests: 25 new, full suite 349/349 green.
+
 **New in 4.5 (weekly improvement, 2026-11-23):** two genuinely missing
 checks, both proof-guarded. **Apache HTTP/2 RCE exposure
 (CVE-2026-119618, CVSS 9.8)** — disclosed 11 Nov 2026, fixed in httpd
@@ -76,7 +112,7 @@ professional redesign; **4.1** — Scan and VAPT as entirely separate
 tabs. Proof-before-reporting is untouched throughout: Nuclei matches
 and CVE advisories are labelled advisory-only, never findings.
 
-# Reconix 4.5 — Deep Web Vulnerability Scanner + EASM
+# Reconix 4.6 — Deep Web Vulnerability Scanner + EASM
 
 **New in 3.31 (weekly improvement, 2026-11-02):** two genuinely missing
 checks, both proof-guarded. **Third-party Subresource Integrity** —
@@ -417,6 +453,12 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   HTTP Parameter Pollution (duplicate-parameter validation bypass),
   Apache HTTP/2 RCE exposure (CVE-2026-119618 — banner version in range
   AND negotiated HTTP/2, never the crashing trigger request),
+  NGINX HTTP/2 RCE exposure (nginx2root, CVE-2026-123007 — same shape,
+  fixed releases excluded from the range),
+  PHP session RCE exposure (phpAfterShell, CVE-2026-126714 — disclosed
+  PHP version in the affected ranges, never a session-corrupting probe),
+  Drupal installer exposure (CVE-2026-136716 — live installer UI on a
+  Drupal site, read-only GET, never submitted),
   secrets in public OpenAPI/Swagger specs (masked, line-level),
   session pre-auth issuance, cache poisoning, rate-limit burst, race burst,
   sensitive-path discovery.

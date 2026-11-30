@@ -96,6 +96,8 @@ class H(BaseHTTPRequestHandler):
                 <a href="/crlf?h=hello">CRLF test</a>
                 <a href="/next">Next.js app</a> <a href="/echo?q=hello">Echo</a>
                 <a href="/openapi.json">API spec</a> <a href="/apache">Apache</a>
+                <a href="/nginx">NGINX</a> <a href="/php">PHP</a>
+                <a href="/drupal">Drupal</a>
                 <script src="/static/app.js"></script>
                 <p>Reset your password: <a href="http://{host}/reset">here</a></p>
                 <form action="/search" method="get"><input name="q">
@@ -443,6 +445,45 @@ class H(BaseHTTPRequestHandler):
                        b"Content-Length: " + str(len(body)).encode() +
                        b"\r\n\r\n" + body)
                 self.wfile.write(raw)
+        elif path == "/nginx":
+            # 4.6 fixture: nginx 1.26.3 (in the nginx2root range
+            # 1.9.5-1.30.6 / 1.31.0-1.31.8) with HTTP/2 offered via
+            # h2c upgrade. Raw response so the Server banner is exact.
+            if self.headers.get("Upgrade", "").lower() == "h2c":
+                self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\n"
+                                 b"Upgrade: h2c\r\n"
+                                 b"Connection: Upgrade\r\n\r\n")
+            else:
+                body = b"<html><body>nginx test page</body></html>"
+                raw = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"
+                       b"Server: nginx/1.26.3\r\n"
+                       b"Content-Length: " + str(len(body)).encode() +
+                       b"\r\n\r\n" + body)
+                self.wfile.write(raw)
+        elif path == "/php":
+            # 4.6 fixture: PHP 8.3.10 disclosed via X-Powered-By (in
+            # the phpAfterShell range 8.3.0-8.3.36, fixed in 8.3.37).
+            self._send(200, "<html><body><h1>PHP app</h1></body></html>",
+                       extra={"X-Powered-By": "PHP/8.3.10"})
+        elif path == "/drupal":
+            # 4.6 fixture: Drupal 11.4.13 site (in the CVE-2026-136716
+            # range, fixed in 11.4.14) with its installer reachable.
+            self._send(200, "<html><head><meta name=\"generator\" "
+                            "content=\"Drupal 11.4.13\" /></head><body>"
+                            "<h1>Drupal site</h1><a href=\"/sites/default/"
+                            "files/doc.pdf\">doc</a></body></html>")
+        elif path == "/core/install.php":
+            # 4.6 fixture: the live Drupal installer UI (vulnerable
+            # state for CVE-2026-136716). Read-only GET only — the
+            # scanner never submits the installer.
+            self._send(200, "<html><body><h1>Drupal installation</h1>"
+                            "<h2>Select an installation profile</h2>"
+                            "<form action=\"install.php\"><input "
+                            "type=\"submit\" value=\"Save and continue\">"
+                            "</form></body></html>")
+        elif path == "/core/CHANGELOG.txt":
+            self._send(200, "Drupal 11.4.13, 2026-11-18\n\n- Bug fixes.\n",
+                       ctype="text/plain")
         elif path == "/next":
             # Simulated Next.js app with React Server Components
             # (vulnerable to React2Shell, CVE-2025-55182): a POST

@@ -356,6 +356,118 @@ def login_hardening_check(ctx, base, cms, known_users=None):
 
 # ------------------------------------------------------------- entry point
 
+# ------------------------------------------------- Drupal installer (4.6)
+
+# Drupal installer access bypass (CVE-2026-136716, SA-CORE-2026-019,
+# CVSS 9.8, CISA KEV 27 Nov 2026, exploited in the wild): sites left in
+# unusual or incomplete install states stay open to site takeover
+# through the installer — including production sites — even after the
+# SA-CORE-2026-017 fix. The vulnerable state (install_task != "done")
+# is invisible in the admin UI, and a site already compromised may no
+# longer show it. The observable proof from outside is the installer
+# itself answering an unauthenticated GET with its setup steps.
+_INSTALLER_MARKERS = (
+    r"select an installation profile", r"set up database",
+    r"configure site", r"verify requirements", r"drupal installation")
+_INSTALLER_PATHS = ("/core/install.php", "/install.php")
+
+
+def _parse_drupal_version(text):
+    """Version string -> (major, minor, patch) or None."""
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", (text or "").strip())
+    if not m:
+        return None
+    try:
+        return (int(m.group(1)), int(m.group(2)),
+                int(m.group(3) or 0))
+    except ValueError:
+        return None
+
+
+def _drupal_installer_fixed(version):
+    """True when a known Drupal version carries the SA-CORE-2026-019
+    fix (10.6.23 / 11.3.23 / 11.4.14). An unknown version is NOT
+    treated as fixed — the installer UI itself is the proof."""
+    if version is None:
+        return False
+    if version >= (11, 4, 14):
+        return True
+    if (11, 3, 23) <= version < (11, 4, 0):
+        return True
+    if (10, 6, 23) <= version < (11, 0, 0):
+        return True
+    return False
+
+
+def drupal_installer_check(ctx, base, cms, version=None):
+    """Drupal installer exposed (CVE-2026-136716). Never raises.
+
+    Only runs when the site was fingerprinted as Drupal. Two read-only
+    GETs (/core/install.php, then /install.php for Drupal 7); nothing
+    is ever submitted — the installer is only ever LOOKED at. A
+    finding needs the live installer UI (profile/database/site setup
+    steps), never a bare 200 or the word "Drupal" alone: a healthy
+    installed site redirects the installer to the front page or
+    answers "already installed", and neither body carries those steps.
+    If the Drupal version is known and patched, no finding (the bypass
+    is fixed); if the version is unknown, the installer UI itself is
+    the proof of the vulnerable state.
+    """
+    if cms != "drupal":
+        return
+    F = ctx.findings
+    parts = urllib.parse.urlsplit(base or "")
+    root = f"{parts.scheme}://{parts.netloc}"
+    if not parts.netloc:
+        return
+    ver = None
+    if version:
+        ver = _parse_drupal_version(version.get("version") or "")
+    if _drupal_installer_fixed(ver):
+        return
+    for path in _INSTALLER_PATHS:
+        if ctx.stop.is_set():
+            return
+        try:
+            r = ctx.client.fetch(root + path)
+        except Exception:
+            continue
+        if r.status != 200 or not r.body:
+            continue
+        low = (r.body or "").lower()
+        if "already installed" in low:
+            continue
+        marker = None
+        for pat in _INSTALLER_MARKERS:
+            m = re.search(pat, low)
+            if m:
+                marker = m.group(0)
+                break
+        if not marker:
+            continue
+        F.add("Critical",
+              "Drupal Installer Exposed — Site Takeover "
+              "(CVE-2026-136716)",
+              root + path,
+              "The Drupal installer is reachable and shows its setup "
+              "steps to anyone, no login needed — this site is in an "
+              "unusual or incomplete install state. An attacker can "
+              "run the installer again and replace the main admin "
+              "account (user 1), taking over the whole site "
+              "(CVE-2026-136716, CVSS 9.8, actively exploited — CISA "
+              "KEV, federal due date 30 Nov 2026). Update Drupal to "
+              "10.6.23, 11.3.23 or 11.4.14 (or newer), run update.php, "
+              "and block remote access to install.php on every live "
+              "site. "
+              f"Evidence: installer step shown: '{marker}'.",
+              proof=f"GET {path} returned 200 with installer step: "
+                    f"'{marker}'",
+              confidence="Confirmed",
+              cwe="CWE-754",
+              dedupe_key=("cve", "CVE-2026-136716", "installer"))
+        return  # one finding per site; the second path adds nothing
+
+
 def cms_scan(ctx, base, pages=None):
     """Detect the CMS, then run version detection (advisory),
     enumeration (advisory), and the proven weak-spot checks.
@@ -386,6 +498,14 @@ def cms_scan(ctx, base, pages=None):
     users = user_enumeration_check(ctx, base, cms) if cms else []
     login_signals = login_hardening_check(ctx, base, cms, users) \
         if cms else {}
+    # Drupal installer exposure (CVE-2026-136716): a PROVEN reachable
+    # endpoint, not a version claim — the live installer UI is the
+    # proof. Guarded so a probe failure can never lose the summary.
+    if cms == "drupal":
+        try:
+            drupal_installer_check(ctx, base, cms, version)
+        except Exception:
+            pass
     advisories = []
     if version:
         advisories.append({

@@ -183,10 +183,18 @@ _RULES = [
      "A service is reachable from the internet that usually should not be. "
      "Each open service is another door an attacker can try."),
     (("http/2", "http2"),
-     "The web server runs an old Apache version with HTTP/2 switched "
+     "The web server runs an old version with HTTP/2 switched "
      "on. That exact combination has a known flaw that can let an "
      "attacker run commands on the server, so it needs an upgrade or "
      "HTTP/2 switched off."),
+    (("installer",),
+     "The site's setup page is still open to the internet. Anyone can "
+     "run the setup again and replace the main admin account, taking "
+     "over the whole site."),
+    (("php session",),
+     "The site runs a PHP version with a known flaw in how it saves "
+     "login sessions. An attacker can twist a saved session into "
+     "running code on the server, so PHP needs an upgrade."),
     (("vulnerable", "cve-", "outdated"),
      "The software shows a version with known security holes. Attackers "
      "can look up ready-made attacks for that exact version."),

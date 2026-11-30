@@ -205,6 +205,237 @@ def apache_http2_rce_check(ctx, base, fingerprint):
           dedupe_key=("cve", _APACHE_HTTP2_CVE, "http2"))
 
 
+# NGINX HTTP/2 RCE exposure ("nginx2root", CVE-2026-123007 /
+# CVE-2026-123633, CVSS 4.0 9.2) — disclosed 2026-11-18, fixed in
+# NGINX Open Source 1.30.7 (stable) / 1.31.9 (mainline). CVE-2026-123007
+# is an integer underflow in HTTP/2 flow-control accounting (affected
+# 1.9.5-1.31.8) and needs only HTTP/2 enabled; CVE-2026-123633 is a
+# use-after-free in HTTP/2 connection handling (affected 1.19.7-1.31.8)
+# and additionally needs the server to proxy to a backend. The public
+# proof-of-concept needs ~128 GB of crafted HTTP/2 traffic against one
+# exact build, so a real probe is NOT safely scannable — this check
+# NEVER sends it. Detection is the same two observable conditions as
+# the Apache check above: a banner version in the affected range AND a
+# negotiated HTTP/2 session (ALPN "h2" on TLS, or a 101 to an h2c
+# upgrade on cleartext). Both conditions must hold; a version match
+# with HTTP/2 off is not reported.
+#
+# Version-range subtlety: the fixed releases (1.30.7, 1.31.9) sit
+# INSIDE the naive 1.9.5-1.31.8 span, so a plain low<=v<=high test
+# would wrongly flag patched servers. Vulnerable means 1.9.5-1.30.6
+# (stable branch below the fix) or 1.31.0-1.31.8 (mainline below the
+# fix); 1.30.7+ stable and 1.31.9+ mainline are fixed.
+_NGINX_HTTP2_CVE = "CVE-2026-123007"
+_NGINX_HTTP2_CVE2 = "CVE-2026-123633"
+_NGINX_RE = re.compile(r"nginx/(\d+)\.(\d+)\.(\d+)")
+
+
+def parse_nginx_version(text):
+    """Banner/fingerprint text -> (major, minor, patch) or None."""
+    m = _NGINX_RE.search(text or "")
+    if not m:
+        return None
+    try:
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _nginx_http2_vulnerable(version):
+    """True when `version` is in the nginx2root HTTP/2 range."""
+    if version is None:
+        return False
+    return ((1, 9, 5) <= version < (1, 30, 7) or
+            (1, 31, 0) <= version <= (1, 31, 8))
+
+
+def _fingerprint_texts(fingerprint):
+    """Fingerprint dict -> one searchable string (shared by the
+    version checks below)."""
+    fingerprint = fingerprint or {}
+    texts = list(fingerprint.get("tech") or [])
+    gen = fingerprint.get("generator") or ""
+    if gen:
+        texts.append(gen)
+    for name, ver in (fingerprint.get("versions") or {}).items():
+        if name and ver:
+            texts.append(f"{name}/{ver}")
+    return " ".join(texts)
+
+
+def nginx_http2_rce_check(ctx, base, fingerprint):
+    """NGINX HTTP/2 RCE exposure (CVE-2026-123007). Never raises.
+
+    Needs BOTH: an nginx banner version in 1.9.5-1.30.6 / 1.31.0-1.31.8
+    AND HTTP/2 negotiated (ALPN h2 on https, h2c 101 on http). The
+    finding is banner-based (distro backports possible) — same
+    confidence and caveat as the CVE_MAP entries above.
+    """
+    F = ctx.findings
+    hay = _fingerprint_texts(fingerprint)
+    version = parse_nginx_version(hay)
+    if not _nginx_http2_vulnerable(version):
+        return
+    parts = urllib.parse.urlsplit(base or "")
+    host = parts.hostname or ""
+    if not host:
+        return
+    scheme = (parts.scheme or "http").lower()
+    if scheme == "https":
+        proto = negotiated_alpn(host, parts.port or 443)
+        http2_on = proto == "h2"
+        evidence = (f"Server: nginx/{'.'.join(map(str, version))}; "
+                    f"TLS ALPN negotiated '{proto}'")
+    else:
+        http2_on = h2c_supported(host, parts.port or 80,
+                                 parts.path or "/")
+        evidence = (f"Server: nginx/{'.'.join(map(str, version))}; "
+                    "server answered 101 Switching Protocols to an "
+                    "h2c upgrade" if http2_on else
+                    f"Server: nginx/{'.'.join(map(str, version))}; "
+                    "no h2c upgrade offered")
+    if not http2_on:
+        return
+    distro = any(d in hay for d in
+                 ("Debian", "Ubuntu", "Red Hat", "CentOS", "(Win32)"))
+    also_633 = (version is not None and version >= (1, 19, 7))
+    F.add("Critical",
+          f"NGINX HTTP/2 RCE Exposure ({_NGINX_HTTP2_CVE})", base,
+          "This server runs nginx "
+          f"{'.'.join(map(str, version))} with HTTP/2 switched on. "
+          "That combination is exposed to a critical remote code "
+          "execution flaw in the HTTP/2 module "
+          f"({_NGINX_HTTP2_CVE}, CVSS 4.0 9.2): a flaw in HTTP/2 "
+          "flow-control accounting can corrupt the server's memory "
+          "and run commands. "
+          + (f"A second flaw in the same release "
+             f"({_NGINX_HTTP2_CVE2}, also CVSS 4.0 9.2) affects this "
+             "version too when nginx proxies to a backend. "
+             if also_633 else "") +
+          "Upgrade nginx to 1.30.7 (stable) or 1.31.9 (mainline) or "
+          "newer, or switch HTTP/2 off until you can. Evidence: "
+          + evidence + ". "
+          "CONFIDENCE: this match is banner/version-based. "
+          + ("The banner indicates a distribution build — distro "
+             "vendors BACKPORT security fixes without changing the "
+             "version string, so this may already be patched. "
+             "Verify before reporting."
+             if distro else
+             "Confirm the exact build before reporting."),
+          proof=evidence,
+          confidence="Possible (banner-based)",
+          cwe="CWE-362",
+          dedupe_key=("cve", _NGINX_HTTP2_CVE, "http2"))
+
+
+# PHP session RCE exposure ("phpAfterShell", CVE-2026-126714, plus
+# CVE-2026-115560 in the same release) — disclosed 2026-11-19, fixed
+# in PHP 8.2.36 / 8.3.37 / 8.4.28 / 8.5.13 / 8.6.0. CVE-2026-126714
+# is a race in the default file-based session handler: a session file
+# write that is interrupted mid-way splices old and new session data,
+# and the spliced data is then deserialized — object injection leading
+# to code execution in the web worker (CVSS 4.0 9.2). CVE-2026-115560
+# is a session-serializer mismatch with the same impact and the same
+# affected ranges. Proving either flaw needs corrupting live session
+# files on the target, so this check NEVER probes it — detection is
+# the disclosed PHP version (usually X-Powered-By) inside the affected
+# ranges. PHP 8.1 and older are also affected but end-of-life with no
+# fix; PHP 7.x/5.x stay covered by the EOL entries in CVE_MAP.
+_PHP_SESSION_CVE = "CVE-2026-126714"
+_PHP_SESSION_CVE2 = "CVE-2026-115560"
+_PHP_RE = re.compile(r"PHP/(\d+)\.(\d+)\.(\d+)([A-Za-z0-9.\-]*)")
+_PHP_SESSION_FIXED = {(8, 2): (8, 2, 36), (8, 3): (8, 3, 37),
+                      (8, 4): (8, 4, 28), (8, 5): (8, 5, 13)}
+
+
+def parse_php_version(text):
+    """Banner/fingerprint text -> (major, minor, patch, suffix) or None.
+
+    The suffix catches pre-release builds ("RC1", "beta1"): PHP 8.6.0
+    release candidates are affected, the 8.6.0 final is fixed.
+    """
+    m = _PHP_RE.search(text or "")
+    if not m:
+        return None
+    try:
+        return (int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                m.group(4) or "")
+    except ValueError:
+        return None
+
+
+def _php_session_affected(version):
+    """(major, minor, patch, suffix) -> fixed-version string or None.
+
+    Returns the version to upgrade to when the PHP version is in the
+    phpAfterShell affected ranges, else None. PHP 8.1.x is affected
+    with no fix (returns "no fix — upgrade branch"); 8.6.0 final and
+    newer are fixed; 7.x/5.x are left to the CVE_MAP EOL entries.
+    """
+    if version is None:
+        return None
+    major, minor, patch, suffix = version
+    if (major, minor) == (8, 1):
+        return "no fix — upgrade branch"
+    fixed = _PHP_SESSION_FIXED.get((major, minor))
+    if fixed is not None:
+        return (".".join(map(str, fixed))
+                if (major, minor, patch) < fixed else None)
+    if (major, minor, patch) == (8, 6, 0):
+        return "8.6.0" if suffix else None
+    return None
+
+
+def php_session_rce_check(ctx, base, fingerprint):
+    """PHP session RCE exposure (CVE-2026-126714). Never raises.
+
+    Needs only a disclosed PHP version in the affected ranges — the
+    flaw lives in the default file-based session handler, so no
+    protocol condition applies. Banner-based, same confidence and
+    caveat as the CVE_MAP entries above.
+    """
+    F = ctx.findings
+    hay = _fingerprint_texts(fingerprint)
+    version = parse_php_version(hay)
+    fix = _php_session_affected(version)
+    if fix is None:
+        return
+    ver_str = ".".join(map(str, version[:3])) + version[3]
+    distro = any(d in hay for d in
+                 ("Debian", "Ubuntu", "Red Hat", "CentOS", "(Win32)"))
+    F.add("Critical",
+          f"PHP Session RCE Exposure (phpAfterShell, {_PHP_SESSION_CVE})",
+          base,
+          "This server runs PHP "
+          f"{ver_str}. That version is exposed to a critical remote "
+          "code execution flaw in PHP's session handling "
+          f"({_PHP_SESSION_CVE}, CVSS 4.0 9.2): the default "
+          "file-based session handler can splice old and new session "
+          "data when a write is interrupted, and the spliced data is "
+          "then deserialized — object injection that runs code in the "
+          "web worker. A second flaw in the same release "
+          f"({_PHP_SESSION_CVE2}, also CVSS 4.0 9.2) shares these "
+          "affected versions. "
+          + (f"PHP {ver_str} has no fix — move to a supported branch. "
+             if fix.startswith("no fix") else
+             f"Upgrade PHP to {fix} or newer. ")
+          + "Until then, turning session upload progress off "
+          "(session.upload_progress.enabled = 0) closes one attack "
+          "path only. Evidence: "
+          f"disclosed PHP version {ver_str}. "
+          "CONFIDENCE: this match is banner/version-based. "
+          + ("The banner indicates a distribution build — distro "
+             "vendors BACKPORT security fixes without changing the "
+             "version string, so this may already be patched. "
+             "Verify before reporting."
+             if distro else
+             "Confirm the exact build before reporting."),
+          proof=f"disclosed PHP version {ver_str}",
+          confidence="Possible (banner-based)",
+          cwe="CWE-502",
+          dedupe_key=("cve", _PHP_SESSION_CVE, "session"))
+
+
 def _is_ip(host):
     try:
         socket.inet_aton(host)
@@ -231,7 +462,7 @@ def subdomain_enum(domain, timeout=4):
     try:
         req = urllib.request.Request(
             f"https://crt.sh/?q=%25.{domain}&output=json",
-            headers={"User-Agent": "Reconix/4.5"})
+            headers={"User-Agent": "Reconix/4.6"})
         with urllib.request.urlopen(req, timeout=8) as r:
             for entry in json.loads(r.read().decode(errors="replace")):
                 for name in entry.get("name_value", "").split("\n"):
@@ -433,6 +664,18 @@ def run_recon(ctx, base):
         apache_http2_rce_check(ctx, base, recon["fingerprint"])
     except Exception as e:
         emit(f"Apache HTTP/2 check partial failure: {e}")
+    # NGINX HTTP/2 RCE (nginx2root, CVE-2026-123007): same shape —
+    # banner version in the affected range AND HTTP/2 negotiated.
+    try:
+        nginx_http2_rce_check(ctx, base, recon["fingerprint"])
+    except Exception as e:
+        emit(f"NGINX HTTP/2 check partial failure: {e}")
+    # PHP session RCE (phpAfterShell, CVE-2026-126714): disclosed PHP
+    # version in the affected ranges. Version-only; no probe is sent.
+    try:
+        php_session_rce_check(ctx, base, recon["fingerprint"])
+    except Exception as e:
+        emit(f"PHP session check partial failure: {e}")
     emit("Recon: port scan (top ports)")
     scan_ports = list(dict.fromkeys(COMMON_PORTS + [port]))
     recon["ports"] = port_scan(host, ports=scan_ports)
