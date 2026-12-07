@@ -1,3 +1,29 @@
+**New in 4.7 (weekly improvement, 2026-12-07):** two genuinely missing
+checks, both proof-guarded. **vBulletin unauthenticated RCE —
+\"vBulletin2Shell\" (CVE-2026-137330, CVSS 3.1 9.8)** — disclosed 1 Dec
+2026, fixed in vBulletin 6.2.2 / 6.2.3 / 6.2.4 Patch Level 1: PHP
+object injection in BBCode attachment settings — one guest POST to
+`/ajax/render/contententry_editor` reaches `unserialize()` with no
+class restriction, and the bundled Guzzle classes turn the crafted
+object into `shell_exec()`. The version banner cannot tell a patched
+build from an unpatched one (the generator tag shows no patch level),
+so this check never reports on version alone — it sends the published
+gadget chain with one harmless canary command (`echo` + a random
+word) and only reports when the server itself runs it and returns
+exactly that word back, base64-encoded in the error reply. The two
+sibling flaws from the same patch (CVE-2026-137328 / CVE-2026-137329,
+private-message and search disclosure) are not probed: proving them
+would mean reading other users' private messages. **CSP directive
+audit (ZAP passive rules v80, 2 Dec 2026)** — the engine only flagged
+a missing Content-Security-Policy header, never a weak one that is
+present. It now audits the policy itself: a missing or wildcard
+`base-uri` (an injected `<base>` tag can redirect every relative link
+and form), a missing `form-action` (forms can post to any site), and
+`'wasm-unsafe-eval'` in `script-src` (informational). Passive only —
+no new requests, and only header policies are read (a `<meta>` CSP is
+a known gap).
+Tests: 26 new, full suite 375/375 green.
+
 **New in 4.6 (weekly improvement, 2026-11-30):** two genuinely missing
 checks, both proof-guarded. **NGINX HTTP/2 RCE exposure — "nginx2root"
 (CVE-2026-123007, CVSS 4.0 9.2)** — disclosed 18 Nov 2026, fixed in
@@ -112,7 +138,7 @@ professional redesign; **4.1** — Scan and VAPT as entirely separate
 tabs. Proof-before-reporting is untouched throughout: Nuclei matches
 and CVE advisories are labelled advisory-only, never findings.
 
-# Reconix 4.6 — Deep Web Vulnerability Scanner + EASM
+# Reconix 4.7 — Deep Web Vulnerability Scanner + EASM
 
 **New in 3.31 (weekly improvement, 2026-11-02):** two genuinely missing
 checks, both proof-guarded. **Third-party Subresource Integrity** —
@@ -459,6 +485,11 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   PHP version in the affected ranges, never a session-corrupting probe),
   Drupal installer exposure (CVE-2026-136716 — live installer UI on a
   Drupal site, read-only GET, never submitted),
+  vBulletin unauthenticated RCE (vBulletin2Shell, CVE-2026-137330 —
+  published gadget chain with a harmless canary command; only the
+  canary coming back counts as proof, never the version banner),
+  CSP directive audit (missing/wildcard base-uri, missing form-action,
+  script-src 'wasm-unsafe-eval' — passive, header policies only),
   secrets in public OpenAPI/Swagger specs (masked, line-level),
   session pre-auth issuance, cache poisoning, rate-limit burst, race burst,
   sensitive-path discovery.

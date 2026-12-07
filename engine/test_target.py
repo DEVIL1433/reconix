@@ -98,6 +98,7 @@ class H(BaseHTTPRequestHandler):
                 <a href="/openapi.json">API spec</a> <a href="/apache">Apache</a>
                 <a href="/nginx">NGINX</a> <a href="/php">PHP</a>
                 <a href="/drupal">Drupal</a>
+                <a href="/vbulletin">vBulletin</a>
                 <script src="/static/app.js"></script>
                 <p>Reset your password: <a href="http://{host}/reset">here</a></p>
                 <form action="/search" method="get"><input name="q">
@@ -484,6 +485,15 @@ class H(BaseHTTPRequestHandler):
         elif path == "/core/CHANGELOG.txt":
             self._send(200, "Drupal 11.4.13, 2026-11-18\n\n- Bug fixes.\n",
                        ctype="text/plain")
+        elif path == "/vbulletin":
+            # 4.7 fixture: vBulletin 6.2.4 forum (in the CVE-2026-137330
+            # range, fixed only in 6.2.2/6.2.3/6.2.4 Patch Level 1 —
+            # the generator tag shows no patch level, so the scanner
+            # must prove it with the canary probe, never the version).
+            self._send(200, "<html><head><meta name=\"generator\" "
+                            "content=\"vBulletin 6.2.4\" /></head><body>"
+                            "<h1>My Forum</h1><p>Powered by vBulletin</p>"
+                            "</body></html>")
         elif path == "/next":
             # Simulated Next.js app with React Server Components
             # (vulnerable to React2Shell, CVE-2025-55182): a POST
@@ -525,7 +535,31 @@ class H(BaseHTTPRequestHandler):
         raw = self.rfile.read(length)
         path = parsed.path
 
-        if path == "/next":
+        if path == "/ajax/render/contententry_editor":
+            # 4.7 fixture: vulnerable vBulletin2Shell behaviour (see GET
+            # /vbulletin). Simulates ONLY the observable response: parse
+            # the gadget chain's handler command out of the serialized
+            # settings and, for an echo command, return the error JSON
+            # carrying the base64 of the command's output — exactly
+            # what unpatched vBulletin returns. No shell is ever run.
+            data = dict(urllib.parse.parse_qsl(
+                raw.decode(errors="replace")))
+            settings = data.get(
+                "conversation[attachments][0][settings]", "")
+            m = re.search('HandlerStack\x00handler";s:\\d+:"([^"]+)"',
+                          settings)
+            cmd = m.group(1) if m else ""
+            if cmd.startswith("echo "):
+                token = base64.b64encode(
+                    (cmd[5:] + "\n").encode()).decode()
+                self._send(200, '{"errors":[["unexpected_error",'
+                                '"Undefined constant \\"' + token +
+                                '\\"]]}', ctype="application/json")
+            else:
+                self._send(200, "<html><body><h1>Post editor</h1>"
+                                "<form><textarea name=\"message\">"
+                                "</textarea></form></body></html>")
+        elif path == "/next":
             # Vulnerable React2Shell behaviour (see GET /next): run the
             # benign arithmetic from the Flight payload and return the
             # product in the x-action-redirect header.

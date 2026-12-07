@@ -31,6 +31,8 @@ EXPLAIN = {
     "cache poisoning": "Attackers may be able to poison the shared cache so every visitor receives malicious content.",
     "prototype pollution": "Attackers can change values the app trusts — prices, roles, admin flags — by polluting the shared object every other object is built from.",
     "deserialization": "Attackers can make the server rebuild a crafted object from user input, which can lead to running code on the server itself.",
+    "vbulletin": "A visitor with no login can run operating-system commands on the forum server — full control of the machine and its database (CVE-2026-137330, vBulletin2Shell).",
+    "csp": "The site's Content-Security-Policy leaves a gap: pages or forms can be pointed at another site, or a risky code feature is allowed.",
     "react server components": "One crafted request can make the server run the attacker's commands with no login — the React framework rebuilds data it receives without checking it properly (CVE-2025-55182, React2Shell).",
     "parameter pollution": "Sending the same setting twice can confuse the site: a filter checks one copy while the app uses the other, so harmful input slips past the checks.",
     "rate limiting": "Nothing slows down automated guessing, so passwords or codes can be tried millions of times.",
@@ -123,6 +125,16 @@ ATTACKS = {
         "Run the installer again and replace the main admin account",
         "Take over the whole site, then change content, users and settings",
         "Upload a malicious module or theme and run code on the server",
+    ],
+    "vbulletin": [
+        "Run any operating-system command on the forum server as the web-server user, with no login",
+        "Read the forum's configuration file and its database credentials",
+        "Steal the whole database — private messages, email addresses, password hashes",
+    ],
+    "csp": [
+        "Redirect relative links and form submissions to an attacker's site with an injected <base> tag",
+        "Harvest credentials from a form that posts to an attacker-controlled address",
+        "Use wasm-unsafe-eval to run compiled code the policy was meant to block",
     ],
     "xml external entity": [
         "Read files from the server through crafted XML",
@@ -493,7 +505,7 @@ def _wrap(text, width=96):
 
 def to_pdf(result):
     """Minimal valid PDF: summary page + one block per finding."""
-    lines = ["Reconix 4.6 - Vulnerability Report", ""]
+    lines = ["Reconix 4.7 - Vulnerability Report", ""]
     lines += _wrap(executive_summary(result))
     if result.get("ai_narrative"):
         lines += ["", "AI narrative (local model — written from proven "

@@ -1174,6 +1174,78 @@ SECURITY_HEADERS = {
 }
 
 
+def _parse_csp_directives(value):
+    """One CSP header value -> {directive: [values]} (names lowercased).
+    A directive with no values maps to []."""
+    out = {}
+    for part in (value or "").split(";"):
+        tokens = part.strip().split()
+        if not tokens:
+            continue
+        out[tokens[0].lower()] = tokens[1:]
+    return out
+
+
+def csp_directives_check(ctx, pages):
+    """Audit a PRESENT Content-Security-Policy for weak directives
+    (ZAP passive rules v80, 2 Dec 2026). A missing CSP header is
+    already covered by SECURITY_HEADERS above; this only runs when a
+    policy exists. base-uri and form-action do NOT fall back to
+    default-src, so a missing directive is a real gap, not a default.
+    No new requests: the header already fetched is audited. Only
+    header policies are read — a <meta> CSP is a known gap, not
+    covered here."""
+    F = ctx.findings
+    if not pages:
+        return
+    url, resp = pages[0]
+    values = [v for k, v in resp.raw_headers
+              if k.lower() == "content-security-policy"]
+    if not values and resp.header("content-security-policy"):
+        values = [resp.header("content-security-policy")]
+    if not values:
+        return
+    directives = {}
+    for v in values:
+        for name, vals in _parse_csp_directives(v).items():
+            directives.setdefault(name, vals)
+    if "base-uri" not in directives:
+        F.add("Low", "CSP Missing base-uri Directive", url,
+              "The Content-Security-Policy has no base-uri directive, "
+              "so an attacker who can inject a <base> tag can redirect "
+              "every relative link, form and script on the page to their "
+              "own site. Add base-uri 'self' (or 'none').",
+              proof="CSP present without a base-uri directive",
+              resp=resp, dedupe_key=("csp", "base-uri"), cwe="CWE-693")
+    elif "*" in directives["base-uri"]:
+        F.add("Low", "CSP Wildcard base-uri Directive", url,
+              "The Content-Security-Policy allows any base URI "
+              "(base-uri *), so an injected <base> tag can redirect "
+              "every relative link, form and script on the page to any "
+              "site. Restrict it to base-uri 'self' (or 'none').",
+              proof="CSP base-uri value: *",
+              resp=resp, dedupe_key=("csp", "base-uri-wildcard"),
+              cwe="CWE-693")
+    if "form-action" not in directives:
+        F.add("Low", "CSP Missing form-action Directive", url,
+              "The Content-Security-Policy has no form-action directive, "
+              "so forms on the page can be submitted to any site — an "
+              "injected form can send credentials or other data to an "
+              "attacker's server. Add form-action 'self'.",
+              proof="CSP present without a form-action directive",
+              resp=resp, dedupe_key=("csp", "form-action"), cwe="CWE-693")
+    script_src = directives.get("script-src", [])
+    if "'wasm-unsafe-eval'" in script_src:
+        F.add("Info", "CSP Allows wasm-unsafe-eval", url,
+              "The Content-Security-Policy allows 'wasm-unsafe-eval' in "
+              "script-src, which lets compiled WebAssembly code use "
+              "eval-style execution — a feature most sites never need. "
+              "Remove it unless WebAssembly eval is genuinely required.",
+              proof="CSP script-src contains 'wasm-unsafe-eval'",
+              resp=resp, dedupe_key=("csp", "wasm-unsafe-eval"),
+              cwe="CWE-693")
+
+
 def headers_check(ctx, pages):
     F = ctx.findings
     if not pages:
@@ -1185,6 +1257,7 @@ def headers_check(ctx, pages):
                 sev = "Info"
             F.add(sev, f"Security Header Missing: {name}", url,
                   why, resp=resp, dedupe_key=("hdr", name), cwe="CWE-693")
+    csp_directives_check(ctx, pages)
     server = resp.header("server")
     if server and re.search(r"\d+\.\d+", server):
         F.add("Info", "Version Disclosure: Server header", url,

@@ -195,6 +195,17 @@ _RULES = [
      "The site runs a PHP version with a known flaw in how it saves "
      "login sessions. An attacker can twist a saved session into "
      "running code on the server, so PHP needs an upgrade."),
+    (("vbulletin", "php object injection"),
+     "The forum software rebuilds data from a visitor's request without "
+     "checking it first. One crafted request makes the server run the "
+     "attacker's commands — no login needed — so the whole server, "
+     "including its database passwords, is at risk."),
+    (("base-uri", "form-action", "wasm-unsafe-eval",
+      "content security policy"),
+     "The site's browser-protection rules (Content-Security-Policy) "
+     "leave a gap: pages or forms can be redirected to another site, "
+     "or a risky code feature is allowed. Tighten the policy so only "
+     "the site's own addresses are trusted."),
     (("vulnerable", "cve-", "outdated"),
      "The software shows a version with known security holes. Attackers "
      "can look up ready-made attacks for that exact version."),

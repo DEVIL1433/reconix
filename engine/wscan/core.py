@@ -51,6 +51,8 @@ REMEDIATION = {
     "NGINX HTTP/2": "Upgrade NGINX to 1.30.7 (stable) or 1.31.9 (mainline) or newer; if you cannot upgrade yet, switch HTTP/2 off until patched.",
     "PHP Session": "Upgrade PHP to 8.2.36, 8.3.37, 8.4.28, 8.5.13 or 8.6.0 (per branch); PHP 8.1 and older have no fix — move to a supported branch. Turning session upload progress off closes one attack path only.",
     "Drupal Installer": "Update Drupal to 10.6.23, 11.3.23 or 11.4.14 (or newer), run update.php, check the logs for unexpected user 1 changes, and block remote access to install.php on every live site.",
+    "vBulletin": "Upgrade vBulletin to 6.2.2, 6.2.3 or 6.2.4 Patch Level 1 (or newer); until then block POSTs to /ajax/render/contententry_editor (and routestring=ajax/render/contententry_editor) at the WAF.",
+    "CSP": "Add base-uri 'self' and form-action 'self' to the Content-Security-Policy, and remove 'wasm-unsafe-eval' from script-src unless WebAssembly eval is genuinely needed.",
     "API Spec": "Remove the secret from the published spec and rotate it; never put real credentials in API documentation, and restrict spec endpoints to authenticated users.",
     "Secret Exposed": "Rotate the credential, remove it from the bundle/source map, never ship secrets client-side.",
 }
