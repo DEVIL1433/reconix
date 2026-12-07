@@ -1,3 +1,5 @@
+**New in 4.7.2 (redesign, 2026-12-07):** the Scan section now uses Devil's supplied dark card design — Target and Crawl settings cards, collapsible Authentication / Access control / Integrations / Nuclei cards, a Scan behaviour card, and a bottom Start Scan button. Every field, button and ID is unchanged, so scans run exactly as before; only the layout changed. The VAPT section and the rest of the dashboard are untouched.
+
 **New in 4.7.1 (fix, 2026-12-07):** report downloads work again. Every download link (HTML/PDF/JSON/CSV/DOCX/XLSX/HAR) and the VAPT auto-download used to get `401 API token required`, because a plain browser navigation cannot send the `X-Api-Key` header the loopback token check wants. Download routes now also accept the same token as `?token=` — JSON API routes and POSTs stay header-only.
 
 **New in 4.7 (weekly improvement, 2026-12-07):** two genuinely missing
@@ -140,7 +142,7 @@ professional redesign; **4.1** — Scan and VAPT as entirely separate
 tabs. Proof-before-reporting is untouched throughout: Nuclei matches
 and CVE advisories are labelled advisory-only, never findings.
 
-# Reconix 4.7.1 — Deep Web Vulnerability Scanner + EASM
+# Reconix 4.7.2 — Deep Web Vulnerability Scanner + EASM
 
 **New in 3.31 (weekly improvement, 2026-11-02):** two genuinely missing
 checks, both proof-guarded. **Third-party Subresource Integrity** —

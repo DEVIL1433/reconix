@@ -580,7 +580,7 @@ def scheduler_loop():
 
 
 UI = r"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<title>Reconix 4.7.1 — Vulnerability Scanner & Attack Surface</title>
+<title>Reconix 4.7.2 — Vulnerability Scanner & Attack Surface</title>
 <style>
 :root{--bg:#0a0a0b;--panel:#101012;--panel2:#141416;--line:#232326;--txt:#dcdce0;
 --mut:#8e8e96;--crit:#f4534a;--high:#f59e0b;--med:#eab308;--low:#22c55e;--info:#8e8e96;--navy:#f2f2f4}
@@ -656,6 +656,47 @@ textarea{width:100%;font-family:'Cascadia Code',Consolas,monospace;font-size:12.
 pre .hk{color:var(--navy);font-weight:700}
 .secttl{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--navy);margin:22px 0 10px;border-bottom:1px solid var(--line);padding-bottom:5px}
 #view-scanner .secttl,#view-vapt .secttl{margin:0 0 4px;border-bottom:none;padding-bottom:0}
+/* --- Scan view redesign (4.7.2; Devil's supplied design) ---
+   Scoped to #view-scanner so no other view changes. */
+#view-scanner{font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#e6e9ef}
+#view-scanner .rx-intro{margin:4px 0 0;font-size:14px;color:#98a2b3}
+#view-scanner .card{display:block;background:#151922;border:1px solid #252b38;border-radius:14px;padding:24px;margin-top:20px;margin-bottom:0}
+#view-scanner .rx-adv{margin:32px 0 0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#98a2b3}
+#view-scanner .ch{display:flex;gap:14px;align-items:center;margin-bottom:20px;list-style:none;cursor:default}
+#view-scanner summary.ch{cursor:pointer}
+#view-scanner summary.ch::-webkit-details-marker{display:none}
+#view-scanner details:not([open]) .ch{margin-bottom:0}
+#view-scanner details[open] .chev{transform:rotate(180deg)}
+#view-scanner .ci{width:40px;height:40px;border-radius:10px;background:#1e2533;display:flex;align-items:center;justify-content:center;color:#7fb0ff;flex:none}
+#view-scanner .ci svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#view-scanner .chev{margin-left:auto;width:20px;height:20px;fill:none;stroke:#98a2b3;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#view-scanner .ct{margin:0;font-size:16px;font-weight:600;color:#e6e9ef}
+#view-scanner .cs{margin:2px 0 0;font-size:13px;color:#98a2b3}
+#view-scanner .g{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+#view-scanner .row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+#view-scanner .row .f{flex:1 1 200px}
+#view-scanner .f{display:flex;flex-direction:column;gap:6px}
+#view-scanner .l{font-size:13px;font-weight:500;color:#c9d0dc}
+#view-scanner .f input,#view-scanner .f select{flex:none;width:100%;height:44px;border:1px solid #2c3445;border-radius:8px;background:#0d0f14;color:#e6e9ef;padding:0 12px;font:inherit;font-size:14px}
+#view-scanner .f input::placeholder{color:#7b8596}
+#view-scanner .f input:focus,#view-scanner .f select:focus{outline:2px solid #3b82f6;outline-offset:1px;border-color:#3b82f6}
+#view-scanner .h{font-size:12px;color:#8b95a7}
+#view-scanner .sub{border-top:1px solid #252b38;margin-top:24px;padding-top:20px}
+#view-scanner .sh{margin:0 0 14px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#98a2b3}
+#view-scanner .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:1px solid #2c3445;background:#1b2130;color:#e6e9ef}
+#view-scanner .btn:hover{background:#242c40}
+#view-scanner .btn:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+#view-scanner .pri{background:#2563eb;border-color:#2563eb;color:#fff}
+#view-scanner .pri:hover{background:#1d4fd0}
+#view-scanner .pri svg{width:14px;height:14px;fill:currentColor}
+#view-scanner .btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+#view-scanner .chk{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid #2c3445;border-radius:8px;background:#0d0f14;min-height:44px;cursor:pointer}
+#view-scanner .chk input{width:18px;height:18px;margin:2px 0 0;accent-color:#3b82f6;flex:none}
+#view-scanner .chk b{display:block;font-size:14px;font-weight:500;color:#e6e9ef}
+#view-scanner .chk small{display:block;font-size:12px;color:#8b95a7;margin-top:2px}
+#view-scanner .note{font-size:13px;color:#98a2b3;margin:0}
+#view-scanner .bar{display:flex;justify-content:flex-end;margin-top:28px}
+#view-scanner .btn.hidden{display:none}
 #view-vapt .vapt-includes{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px}
 #view-vapt .vapt-includes li{font-size:13px;color:#d4d4d8;background:#1b1b1e;border:1px solid #2a2a2e;border-radius:6px;padding:6px 10px}
 .fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -710,7 +751,7 @@ main{padding:28px 30px}
 
 </style></head><body>
 <aside>
-  <div class="logo">RECONI<span class="xgrad">X</span> <span class="ver">4.7.1</span></div>
+  <div class="logo">RECONI<span class="xgrad">X</span> <span class="ver">4.7.2</span></div>
   <div class="tagline">DISCOVER · SCAN · SECURE</div>
   <nav id="nav">
     <button data-view="dashboard" class="active" onclick="show('dashboard')">Dashboard</button>
@@ -758,75 +799,108 @@ main{padding:28px 30px}
 </section>
 
 <!-- ================= SCAN ================= -->
+<!-- ================= SCAN ================= -->
 <section class="view" id="view-scanner">
-<div class="card">
-  <div class="secttl">Scan</div>
-  <div class="muted" style="margin-bottom:12px">A single scan with the profile you pick. Results open in the report view; download the PDF when you want it.</div>
-  <div class="row">
-    <input type="text" id="target" placeholder="http://127.0.0.1:8080  or  https://example.com">
-    <select id="profile"><option value="full">Full scan (incl. external recon)</option><option value="recon">External recon only</option><option value="quick">Quick</option><option value="api">API</option><option value="passive">Passive only</option></select>
-    <select id="project"><option value="">No project</option></select>
-    <button id="scanBtn" onclick="startScan()">&#9654; Start Scan</button>
-    <button id="stopBtn" class="danger hidden" onclick="stopScan()">&#9632; Stop</button>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <label>Max pages <input type="number" id="maxPages" value="60"></label>
-    <label>Depth <input type="number" id="maxDepth" value="3"></label>
-    <label>Threads <input type="number" id="threads" value="6"></label>
-    <label style="flex:1">Cookie <input type="text" id="cookie" placeholder="session=..."></label>
-  </div>
-  <details style="margin-top:10px"><summary class="muted">Advanced: proxy, IDOR, auth, API spec, integrations</summary>
-    <div class="row" style="margin-top:8px">
-      <label style="flex:1">Proxy (Burp) <input type="text" id="proxy" placeholder="http://127.0.0.1:8080"></label>
-      <label style="flex:1">Cookie B (IDOR) <input type="text" id="cookieB" placeholder="second user's session"></label>
-      <label><input type="checkbox" id="idorAnon"> IDOR anon</label>
-      <label><input type="checkbox" id="authTest"> Default-creds test</label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label style="flex:1">Auth user <input type="text" id="authUser"></label>
-      <label style="flex:1">Auth pass <input type="password" id="authPass"></label>
-      <label style="flex:1">Login URL <input type="text" id="authUrl" placeholder="(default /login)"></label>
-      <label style="flex:1">OpenAPI URL <input type="text" id="openapi" placeholder="https://.../openapi.json"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label style="flex:1">Admin cookie (matrix) <input type="text" id="cookieAdmin" placeholder="admin session"></label>
-      <label style="flex:1">HAR file path (seed) <input type="text" id="harFile" placeholder="C:\\captures\\traffic.har"></label>
-      <label><input type="checkbox" id="useNuclei"> Run Nuclei</label>
-      <label style="flex:1">ZAP API URL <input type="text" id="zapUrl" placeholder="http://127.0.0.1:8090"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label style="flex:1">Client name (reports) <input type="text" id="clientName" placeholder="Acme Ltd"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label style="flex:1">Recorded session <select id="recordedSession"><option value="">— none (use Cookie field instead) —</option></select></label>
-      <label>Role <select id="recordedRole"><option value="primary">primary</option><option value="second">second user</option></select></label>
-      <button class="alt" onclick="loadLoginSessions()">Refresh sessions</button>
-      <button class="alt" onclick="showRecorder(true)">Record new login</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label style="flex:1">Nuclei template paths (comma-separated) <input type="text" id="nucleiTemplates" placeholder="/path/to/template.yaml, ..."></label>
-      <label style="flex:1">Nuclei templates dir <input type="text" id="nucleiTemplatesDir" placeholder="/path/to/templates"></label>
-      <label>Nuclei severities <input type="text" id="nucleiSeverities" placeholder="critical,high"></label>
-      <label>Nuclei tags <input type="text" id="nucleiTags" placeholder="cve"></label>
-      <label>Nuclei timeout (s) <input type="number" id="nucleiTimeout" value="300"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button class="alt" onclick="nucleiUpdateCmd()">Show Nuclei update command</button>
-      <button class="alt" onclick="nucleiUpdate()">Update Nuclei templates now</button>
-      <span id="nucleiUpdOut" class="muted">Template updates run only when you click — never during a scan.</span>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label><input type="checkbox" id="wafAdaptive" checked> WAF-adaptive mode (human pacing, evasion, quiet retry of blocked checks)</label>
-      <label><input type="checkbox" id="bizlogicChk" checked> Business-logic attacks on the HAR workflow (step-skip / replay / price tampering)</label>
-      <label><input type="checkbox" id="aiChk"> AI assistance (local model only — suggests payloads, logic tests and report text; the engine still proves every finding)</label>
-    </div>
-  </details>
-  <div class="row" style="margin-top:8px">
-    <input type="text" id="newProject" placeholder="New project name" style="flex:none;min-width:180px">
-    <input type="text" id="newClient" placeholder="Client (optional)" style="flex:none;min-width:160px">
-    <button class="alt" onclick="addProject()">+ Project</button>
-  </div>
+<p class="rx-intro">Run a single scan with the profile you pick. Results open in the report view; download the PDF when you want it.</p>
+
+<section class="card">
+<div class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg></div><div><h2 class="ct">Target</h2><p class="cs">What to scan and which profile to use.</p></div></div>
+<label class="f" style="margin-bottom:16px"><span class="l">Target URL</span><input type="text" id="target" placeholder="http://127.0.0.1:8080  or  https://example.com"></label>
+<div class="row">
+<label class="f"><span class="l">Scan profile</span><select id="profile"><option value="full">Full scan (incl. external recon)</option><option value="recon">External recon only</option><option value="quick">Quick</option><option value="api">API</option><option value="passive">Passive only</option></select></label>
+<label class="f"><span class="l">Project</span><select id="project"><option value="">No project</option></select></label>
+<button class="btn pri" type="button" id="scanBtn" onclick="startScan()">&#9654; Start Scan</button>
+<button class="btn danger hidden" type="button" id="stopBtn" onclick="stopScan()">&#9632; Stop</button>
 </div>
+<div class="row" style="margin-top:16px">
+<label class="f"><span class="l">New project name</span><input type="text" id="newProject" placeholder="New project name"></label>
+<label class="f"><span class="l">Client (optional)</span><input type="text" id="newClient" placeholder="Client (optional)"></label>
+<button class="btn" type="button" onclick="addProject()">+ Project</button>
+</div>
+</section>
+
+<section class="card">
+<div class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"></path></svg></div><div><h2 class="ct">Crawl settings</h2><p class="cs">How far and how fast the scanner explores the target.</p></div></div>
+<div class="row"><div class="g" style="flex:1 1 100%">
+<label class="f"><span class="l">Max pages</span><input type="number" id="maxPages" value="60"></label>
+<label class="f"><span class="l">Depth</span><input type="number" id="maxDepth" value="3"></label>
+<label class="f"><span class="l">Threads</span><input type="number" id="threads" value="6"></label>
+<label class="f"><span class="l">Session cookie</span><input type="text" id="cookie" placeholder="session=..."><span class="h">Optional. Paste a logged-in session.</span></label>
+</div></div>
+</section>
+
+<h2 class="rx-adv">Advanced options</h2>
+
+<details class="card" open>
+<summary class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 018 0v3"></path></svg></div><div><h3 class="ct">Authentication</h3><p class="cs">Credentials and recorded logins for authenticated scanning.</p></div><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></summary>
+<div class="g">
+<label class="f"><span class="l">Auth user</span><input type="text" id="authUser" autocomplete="off"></label>
+<label class="f"><span class="l">Auth pass</span><input type="password" id="authPass" autocomplete="off"></label>
+<label class="f"><span class="l">Login URL</span><input type="text" id="authUrl" placeholder="/login"><span class="h">Defaults to /login</span></label>
+</div>
+<div class="sub">
+<h4 class="sh">Recorded sessions</h4>
+<div class="row">
+<label class="f" style="flex:2 1 280px"><span class="l">Recorded session</span><select id="recordedSession"><option value="">— none (use Cookie field instead) —</option></select></label>
+<label class="f"><span class="l">Role</span><select id="recordedRole"><option value="primary">primary</option><option value="second">second user</option></select></label>
+<button class="btn" type="button" onclick="loadLoginSessions()">Refresh sessions</button>
+<button class="btn" type="button" onclick="showRecorder(true)">Record new login</button>
+</div>
+</div>
+</details>
+
+<details class="card" open>
+<summary class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5a3 3 0 010 6M18 14c1.8.7 3 2.5 3 5"></path></svg></div><div><h3 class="ct">Access control testing</h3><p class="cs">Compare what different users and roles can reach.</p></div><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></summary>
+<div class="g">
+<label class="f"><span class="l">Cookie B (IDOR)</span><input type="text" id="cookieB" placeholder="second user's session"><span class="h">Used to check access across two users.</span></label>
+<label class="f"><span class="l">Admin cookie (matrix)</span><input type="text" id="cookieAdmin" placeholder="admin session"><span class="h">Used to build the role access matrix.</span></label>
+</div>
+<div class="g" style="margin-top:16px">
+<label class="chk"><input type="checkbox" id="idorAnon"><span><b>IDOR anon</b><small>Also test object access with no session.</small></span></label>
+<label class="chk"><input type="checkbox" id="authTest"><span><b>Default-creds test</b><small>Try common default credentials.</small></span></label>
+</div>
+</details>
+
+<details class="card" open>
+<summary class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 01-12 0zM12 17v4"></path></svg></div><div><h3 class="ct">Integrations &amp; reporting</h3><p class="cs">Proxy, imports and report branding.</p></div><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></summary>
+<div class="g">
+<label class="f"><span class="l">Proxy (Burp)</span><input type="text" id="proxy" placeholder="http://127.0.0.1:8080"></label>
+<label class="f"><span class="l">ZAP API URL</span><input type="text" id="zapUrl" placeholder="http://127.0.0.1:8090"></label>
+<label class="f"><span class="l">OpenAPI URL</span><input type="text" id="openapi" placeholder="https://.../openapi.json"></label>
+<label class="f"><span class="l">HAR file path (seed)</span><input type="text" id="harFile" placeholder="C:\\captures\\traffic.har"></label>
+<label class="f"><span class="l">Client name (reports)</span><input type="text" id="clientName" placeholder="Acme Ltd"></label>
+</div>
+</details>
+
+<details class="card" open>
+<summary class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg></div><div><h3 class="ct">Nuclei</h3><p class="cs">Template-based checks that run alongside the scan.</p></div><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></summary>
+<label class="chk" style="margin-bottom:16px"><input type="checkbox" id="useNuclei"><span><b>Run Nuclei</b><small>Include Nuclei templates in this scan.</small></span></label>
+<div class="g">
+<label class="f"><span class="l">Template paths</span><input type="text" id="nucleiTemplates" placeholder="/path/to/template.yaml, ..."><span class="h">Comma-separated.</span></label>
+<label class="f"><span class="l">Templates directory</span><input type="text" id="nucleiTemplatesDir" placeholder="/path/to/templates"></label>
+<label class="f"><span class="l">Severities</span><input type="text" id="nucleiSeverities" placeholder="critical,high"></label>
+<label class="f"><span class="l">Tags</span><input type="text" id="nucleiTags" placeholder="cve"></label>
+<label class="f"><span class="l">Timeout (s)</span><input type="number" id="nucleiTimeout" value="300"></label>
+</div>
+<div class="sub">
+<div class="row">
+<button class="btn" type="button" onclick="nucleiUpdateCmd()">Show update command</button>
+<button class="btn" type="button" onclick="nucleiUpdate()">Update templates now</button>
+<span id="nucleiUpdOut" class="note" style="flex:1 1 260px;align-self:center">Template updates run only when you click — never during a scan.</span>
+</div>
+</div>
+</details>
+
+<section class="card">
+<div class="ch"><div class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg></div><div><h2 class="ct">Scan behaviour</h2><p class="cs">Modes the engine uses on every scan.</p></div></div>
+<div class="g">
+<label class="chk"><input type="checkbox" id="wafAdaptive" checked><span><b>WAF-adaptive mode</b><small>Human pacing, evasion, quiet retry of blocked checks.</small></span></label>
+<label class="chk"><input type="checkbox" id="bizlogicChk" checked><span><b>Business-logic attacks</b><small>Step-skip / replay / price tampering on the HAR workflow.</small></span></label>
+<label class="chk"><input type="checkbox" id="aiChk"><span><b>AI assistance</b><small>Local model only — suggests payloads, logic tests and report text; the engine still proves every finding.</small></span></label>
+</div>
+</section>
+
+<div class="bar"><button class="btn pri" type="button" onclick="startScan()">&#9654; Start Scan</button></div>
 </section>
 
 <!-- ================= VAPT ================= -->
@@ -2059,7 +2133,7 @@ loadHistory(); loadProjects(); loadSchedules(); loadRepeatHistory(); loadRules()
 </body></html>"""
 
 
-# --- Mobile app shell (Reconix 4.7.1) -------------------------------------
+# --- Mobile app shell (Reconix 4.7.2) -------------------------------------
 # Injected into the UI only when the request comes from the Android app
 # (User-Agent contains "ReconixAndroid"). Desktop/laptop UI is untouched.
 MOBILE_HEAD = r"""<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2094,9 +2168,9 @@ label{font-size:14px}
 #view-scanner .rxLimitsEdit.open{display:flex}
 #view-scanner details{display:none}
 #view-scanner details.rxAdvOpen{display:block}
-#scanBtn,#vaptBtn,#rxHomeScan{flex:1 1 100%;padding:15px;font-size:16.5px;font-weight:700;background:#2ee8a8;color:#06281d;border:0;border-radius:14px}
+#view-scanner #scanBtn,#view-vapt #vaptBtn,#rxHomeScan{flex:1 1 100%;padding:15px;font-size:16.5px;font-weight:700;background:#2ee8a8;color:#06281d;border:0;border-radius:14px}
 #rxHomeScan{width:100%;margin-top:2px}
-#stopBtn,#vaptStopBtn{flex:1 1 100%}
+#view-scanner #stopBtn,#view-vapt #vaptStopBtn{flex:1 1 100%}
 .pbar{height:10px;border-radius:6px}
 .pmeta{font-size:15px}
 #phase{font-size:15px}
@@ -2291,8 +2365,8 @@ MOBILE_BODY = r"""<section class="view" id="view-rxtools">
     limRow.onclick=function(){if(limEdit) limEdit.classList.toggle('open');};
     ['maxPages','maxDepth','threads'].forEach(function(id){var e=document.getElementById(id); if(e) e.addEventListener('input',rxLimitsText);});
     rxLimitsText();
-    var det=card.querySelector('details');
-    advRow.onclick=function(){if(!det) return; det.classList.toggle('rxAdvOpen'); if(det.classList.contains('rxAdvOpen')) det.scrollIntoView();};
+    var dets=document.querySelectorAll('#view-scanner details');
+    advRow.onclick=function(){if(!dets.length) return; var open=!dets[0].classList.contains('rxAdvOpen'); dets.forEach(function(d){d.classList.toggle('rxAdvOpen',open);}); if(open) dets[0].scrollIntoView();};
     sel.addEventListener('change',rxSyncPills);
     rxSyncPills();
   }
@@ -3620,7 +3694,7 @@ def main():
     ensure_api_token()
     threading.Thread(target=scheduler_loop, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Reconix 4.7.1 UI -> http://127.0.0.1:{args.port}")
+    print(f"Reconix 4.7.2 UI -> http://127.0.0.1:{args.port}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

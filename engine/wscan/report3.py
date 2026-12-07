@@ -505,7 +505,7 @@ def _wrap(text, width=96):
 
 def to_pdf(result):
     """Minimal valid PDF: summary page + one block per finding."""
-    lines = ["Reconix 4.7.1 - Vulnerability Report", ""]
+    lines = ["Reconix 4.7.2 - Vulnerability Report", ""]
     lines += _wrap(executive_summary(result))
     if result.get("ai_narrative"):
         lines += ["", "AI narrative (local model — written from proven "
