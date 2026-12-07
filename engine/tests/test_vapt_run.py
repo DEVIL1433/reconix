@@ -40,7 +40,7 @@ class TestVaptRun(unittest.TestCase):
         t = _app_text()
         self.assertIn("window._vaptAutoPdf=true", t)
         self.assertIn("if(window._vaptAutoPdf&&j.status==='done')", t)
-        self.assertIn("a.href='/api/scans/'+cur+'/pdf'", t)
+        self.assertIn("a.href='/api/scans/'+cur+'/pdf?token='+encodeURIComponent(localStorage.getItem('wscan_token')||'')", t)
 
     @unittest.skipUnless(shutil.which("node"), "node not available")
     def test_page_js_syntax(self):

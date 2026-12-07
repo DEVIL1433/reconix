@@ -9,6 +9,7 @@ CSV/PDF/HTML/JSON reports, optional API token. Stdlib only; SQLite storage.
 """
 import argparse
 import base64
+import hmac
 import json
 import os
 import secrets
@@ -16,6 +17,7 @@ import sqlite3
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -578,7 +580,7 @@ def scheduler_loop():
 
 
 UI = r"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<title>Reconix 4.7 — Vulnerability Scanner & Attack Surface</title>
+<title>Reconix 4.7.1 — Vulnerability Scanner & Attack Surface</title>
 <style>
 :root{--bg:#0a0a0b;--panel:#101012;--panel2:#141416;--line:#232326;--txt:#dcdce0;
 --mut:#8e8e96;--crit:#f4534a;--high:#f59e0b;--med:#eab308;--low:#22c55e;--info:#8e8e96;--navy:#f2f2f4}
@@ -708,7 +710,7 @@ main{padding:28px 30px}
 
 </style></head><body>
 <aside>
-  <div class="logo">RECONI<span class="xgrad">X</span> <span class="ver">4.7</span></div>
+  <div class="logo">RECONI<span class="xgrad">X</span> <span class="ver">4.7.1</span></div>
   <div class="tagline">DISCOVER · SCAN · SECURE</div>
   <nav id="nav">
     <button data-view="dashboard" class="active" onclick="show('dashboard')">Dashboard</button>
@@ -1282,7 +1284,7 @@ async function poll(){
     document.getElementById('vaptBtn').disabled=false;
     if(window._vaptAutoPdf&&j.status==='done'){window._vaptAutoPdf=false;
       document.getElementById('phase').textContent='Full VAPT done \u2014 PDF report downloading.';
-      const a=document.createElement('a'); a.href='/api/scans/'+cur+'/pdf'; a.download=''; document.body.appendChild(a); a.click(); a.remove();}
+      const a=document.createElement('a'); a.href='/api/scans/'+cur+'/pdf?token='+encodeURIComponent(localStorage.getItem('wscan_token')||''); a.download=''; document.body.appendChild(a); a.click(); a.remove();}
     document.getElementById('stopBtn').classList.add('hidden');document.getElementById('vaptStopBtn').classList.add('hidden');loadHistory();loadDiffOptions();loadAssets();}
 }
 function badgePills(f){
@@ -1379,7 +1381,7 @@ function renderResults(target, findings, counts, result){
     +`<div class="stat"><b>${findings.length}</b>Total</div>`
     +(risk!==null&&risk!==undefined?`<div class="stat"><b style="color:${risk>=70?'var(--crit)':risk>=45?'var(--high)':risk>=25?'var(--med)':'var(--low)'}">${risk}</b>Risk /100</div>`:'');
   for(const [id,ext] of [['dlHtml','report.html'],['dlJson','report.json'],['dlCsv','report.csv'],['dlPdf','report.pdf'],['dlDocx','report.docx'],['dlHar','report.har'],['dlXlsx','report.xlsx'],['dlJsonExp','report.export.json']])
-    document.getElementById(id).href='/api/scans/'+cur+'/'+ext;
+    document.getElementById(id).href='/api/scans/'+cur+'/'+ext+'?token='+encodeURIComponent(localStorage.getItem('wscan_token')||'');
   const cms=(result&&result.cms)||{};
   document.getElementById('cmsBlock').innerHTML=(cms.advisories||[]).length?
     `<div class="advblock"><h4>CMS advisories (not vulnerabilities)</h4>${(cms.advisories||[]).map(a=>`<div><span class="lbl">${esc(a.title||'advisory')}</span>${esc(a.detail||'')}</div>`).join('')}</div>`:'';
@@ -1896,7 +1898,7 @@ async function pollA403(){
   }
 }
 async function stopA403(){ if(A403_JOB) await fetch('/api/a403/jobs/'+A403_JOB+'/stop',{method:'POST'}); }
-function exportA403(kind){ if(A403_JOB) window.open('/api/a403/jobs/'+A403_JOB+'/report.'+kind,'_blank'); }
+function exportA403(kind){ if(A403_JOB) window.open('/api/a403/jobs/'+A403_JOB+'/report.'+kind+'?token='+encodeURIComponent(localStorage.getItem('wscan_token')||''),'_blank'); }
 function renderA403All(res){
   document.getElementById('a403Results').classList.remove('hidden');
   document.getElementById('a403ResTarget').textContent=(res.targets||[]).join(', ');
@@ -2057,7 +2059,7 @@ loadHistory(); loadProjects(); loadSchedules(); loadRepeatHistory(); loadRules()
 </body></html>"""
 
 
-# --- Mobile app shell (Reconix 4.7) -------------------------------------
+# --- Mobile app shell (Reconix 4.7.1) -------------------------------------
 # Injected into the UI only when the request comes from the Android app
 # (User-Agent contains "ReconixAndroid"). Desktop/laptop UI is untouched.
 MOBILE_HEAD = r"""<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2623,6 +2625,38 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return self.headers.get("X-Api-Key") == token
 
+    _DOWNLOAD_SUFFIXES = ("report.html", "report.json", "report.csv",
+                          "report.pdf", "report.docx", "report.har",
+                          "report.xlsx", "report.export.json")
+
+    def _is_download_path(self, path):
+        """True only for file-download routes. A plain browser
+        navigation (link click, pasted URL, window.open) cannot send
+        the X-Api-Key header, so downloads may also carry the token
+        as ?token=. Every other route stays header-only."""
+        if path.startswith("/api/scans/"):
+            parts = path.split("/")
+            if len(parts) == 5 and (parts[4] in self._DOWNLOAD_SUFFIXES
+                                    or parts[4] == "pdf"):
+                return True
+        if path.startswith("/api/a403/jobs/"):
+            parts = path.split("/")
+            if len(parts) == 6 and parts[5] in ("report.json",
+                                                "report.html"):
+                return True
+        return False
+
+    def _download_authed(self):
+        """Download-only auth: the same per-install token, read from
+        the ?token= query value and compared in constant time.
+        Never used for JSON API routes or POSTs (see do_GET/do_POST)."""
+        token = get_setting("api_token")
+        if not token:
+            return True
+        query = urllib.parse.urlparse(self.path).query
+        vals = urllib.parse.parse_qs(query).get("token") or []
+        return any(hmac.compare_digest(v, token) for v in vals)
+
     def _body(self):
         length = int(self.headers.get("Content-Length", 0))
         if length > 10_000_000:
@@ -2660,7 +2694,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
-        if not self._authed():
+        if not self._authed() and not (self._is_download_path(path)
+                                       and self._download_authed()):
             return self._json({"error": "API token required"}, 401)
         if path == "/api/rules":
             rules = []
@@ -3585,7 +3620,7 @@ def main():
     ensure_api_token()
     threading.Thread(target=scheduler_loop, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Reconix 4.7 UI -> http://127.0.0.1:{args.port}")
+    print(f"Reconix 4.7.1 UI -> http://127.0.0.1:{args.port}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

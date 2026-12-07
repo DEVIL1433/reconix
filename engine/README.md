@@ -1,3 +1,5 @@
+**New in 4.7.1 (fix, 2026-12-07):** report downloads work again. Every download link (HTML/PDF/JSON/CSV/DOCX/XLSX/HAR) and the VAPT auto-download used to get `401 API token required`, because a plain browser navigation cannot send the `X-Api-Key` header the loopback token check wants. Download routes now also accept the same token as `?token=` — JSON API routes and POSTs stay header-only.
+
 **New in 4.7 (weekly improvement, 2026-12-07):** two genuinely missing
 checks, both proof-guarded. **vBulletin unauthenticated RCE —
 \"vBulletin2Shell\" (CVE-2026-137330, CVSS 3.1 9.8)** — disclosed 1 Dec
@@ -138,7 +140,7 @@ professional redesign; **4.1** — Scan and VAPT as entirely separate
 tabs. Proof-before-reporting is untouched throughout: Nuclei matches
 and CVE advisories are labelled advisory-only, never findings.
 
-# Reconix 4.7 — Deep Web Vulnerability Scanner + EASM
+# Reconix 4.7.1 — Deep Web Vulnerability Scanner + EASM
 
 **New in 3.31 (weekly improvement, 2026-11-02):** two genuinely missing
 checks, both proof-guarded. **Third-party Subresource Integrity** —
