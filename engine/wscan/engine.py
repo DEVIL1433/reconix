@@ -27,7 +27,7 @@ from .report3 import group_findings, risk_score
 PROFILES = {
     "quick": ["recon", "headers", "dom", "cors", "hostheader", "passive",
               "discovery", "graphql", "jwt", "csrf", "rules", "bypass403",
-              "rsc", "apispec"],
+              "rsc", "apispec", "nextjsmw"],
     "full": ["recon", "headers", "dom", "cors", "hostheader", "passive",
              "takeover", "cloud", "cms",
              "sqli", "xss", "cmdi", "ssti", "lfi", "redirect", "crlf", "ssrf",
@@ -36,7 +36,8 @@ PROFILES = {
              "cachepoison", "ratelimit", "race", "rules", "api",
              "browser", "matrix", "extrecon", "smuggling", "websocket",
              "bypass403", "bizlogic", "proof", "chains",
-             "protopollution", "deser", "xpath", "hpp", "rsc", "apispec"],
+             "protopollution", "deser", "xpath", "hpp", "rsc", "apispec",
+             "nextjsmw"],
     "api": ["recon", "headers", "cors", "passive", "graphql", "jwt", "api",
             "ratelimit", "rules", "websocket", "smuggling", "bypass403",
             "deser"],
@@ -763,6 +764,15 @@ def run_scan(target, opts=None, on_event=None):
             checks5.react2shell_check(ctx, target)
         except Exception as e:
             emit("phase", f"React2Shell check partial failure: {e}")
+    if "nextjsmw" in enabled and not ctx.stop.is_set():
+        # Next.js middleware bypass (CVE-2025-29927): differential
+        # proof on protected paths; gated on a Next.js fingerprint
+        # inside the check.
+        try:
+            checks5.nextjs_middleware_bypass_check(ctx, target,
+                                                   page_urls=page_urls)
+        except Exception as e:
+            emit("phase", f"Next.js middleware check partial failure: {e}")
     if "apispec" in enabled and not ctx.stop.is_set():
         # Secrets in a public OpenAPI/Swagger spec: the check only
         # reads the usual spec locations and only reports masked

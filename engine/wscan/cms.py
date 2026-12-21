@@ -466,7 +466,8 @@ def drupal_installer_check(ctx, base, cms, version=None):
               "account (user 1), taking over the whole site "
               "(CVE-2026-136716, CVSS 9.8, actively exploited — CISA "
               "KEV, federal due date 30 Nov 2026). Update Drupal to "
-              "10.6.23, 11.3.23 or 11.4.14 (or newer), run update.php, "
+              "10.6.24, 11.4.15, 11.5.1 or 12.0.1 (or newer), run "
+              "update.php, "
               "and block remote access to install.php on every live "
               "site. "
               f"Evidence: installer step shown: '{marker}'.",
@@ -476,6 +477,126 @@ def drupal_installer_check(ctx, base, cms, version=None):
               cwe="CWE-754",
               dedupe_key=("cve", "CVE-2026-136716", "installer"))
         return  # one finding per site; the second path adds nothing
+
+
+# ------------------------------------------- Drupal JSON:API (4.9)
+
+# Drupal core JSON:API access bypass (CVE-2026-154269,
+# SA-CORE-2026-020, Critical 17/25, exploited in the wild, CISA KEV
+# 2026-12-17): the JSON:API module does not sufficiently check access
+# to restricted data, so an anonymous visitor can learn values from
+# entities they cannot view. Only sites with the JSON:API module
+# enabled are affected. Fixed 2026-12-16 in 10.6.24 (one-off for
+# end-of-life Drupal 10), 11.4.15, 11.5.1 and 12.0.1; Drupal 8/9 and
+# 11.0-11.3 get no fix and must move to a supported release.
+# Proving the data leak itself would mean reading restricted
+# entities, so this check proves the two observable halves instead:
+# a disclosed core version inside the affected ranges AND the
+# JSON:API entry point actually answering anonymously with a real
+# JSON:API document (a random control path must not answer the
+# same way, so a catch-all never flags). An unknown version is
+# never claimed.
+
+
+def _drupal_jsonapi_affected(version):
+    """True when a known Drupal version tuple is in the
+    CVE-2026-154269 affected ranges."""
+    if version is None:
+        return False
+    major = version[0]
+    if major in (8, 9):
+        return True
+    if major == 10:
+        return version < (10, 6, 24)
+    if major == 11:
+        return version < (11, 4, 15) or (11, 5, 0) <= version < (11, 5, 1)
+    if major == 12:
+        return version < (12, 0, 1)
+    return False
+
+
+def _is_jsonapi_document(resp):
+    """True when a response is a real JSON:API document: JSON body
+    with data/links/meta AND a JSON:API marker (the vendor media
+    type, a jsonapi member, or self links under /jsonapi)."""
+    if resp is None or resp.status != 200 or not resp.body:
+        return False
+    try:
+        data = json.loads(resp.body)
+    except Exception:
+        return False
+    if not isinstance(data, dict):
+        return False
+    if not any(k in data for k in ("data", "links", "meta")):
+        return False
+    ctype = (resp.header("content-type") or "").lower()
+    if "vnd.api+json" in ctype or "jsonapi" in data:
+        return True
+    links = data.get("links")
+    if isinstance(links, dict):
+        for v in links.values():
+            href = v.get("href") if isinstance(v, dict) else v
+            if isinstance(href, str) and "/jsonapi" in href:
+                return True
+    return False
+
+
+def drupal_jsonapi_check(ctx, base, cms, version=None):
+    """Drupal JSON:API access-bypass exposure (CVE-2026-154269).
+    Never raises; two read-only GETs at most."""
+    if cms != "drupal":
+        return
+    parts = urllib.parse.urlsplit(base or "")
+    root = f"{parts.scheme}://{parts.netloc}"
+    if not parts.netloc:
+        return
+    ver = None
+    if version:
+        ver = _parse_drupal_version(version.get("version") or "")
+    if not _drupal_jsonapi_affected(ver):
+        return
+    try:
+        r = ctx.client.fetch(
+            root + "/jsonapi",
+            headers={"Accept": "application/vnd.api+json"})
+    except Exception:
+        return
+    if not _is_jsonapi_document(r):
+        return
+    # Control: a random sibling must not answer as JSON:API too.
+    try:
+        ctrl = ctx.client.fetch(
+            root + "/jsonapi-reconix-control-" + secrets.token_hex(4),
+            headers={"Accept": "application/vnd.api+json"})
+    except Exception:
+        ctrl = None
+    if _is_jsonapi_document(ctrl):
+        return
+    ver_txt = ".".join(map(str, ver))
+    ctx.findings.add(
+        "High",
+        "Drupal JSON:API Access Bypass Exposure (CVE-2026-154269)",
+        root + "/jsonapi",
+        f"This site runs Drupal {ver_txt} with the JSON:API module "
+        "answering anonymous visitors. That combination carries "
+        "CVE-2026-154269 (SA-CORE-2026-020, Critical, exploited in "
+        "the wild — CISA KEV 17 Dec 2026): JSON:API does not "
+        "sufficiently check access to restricted data, so a visitor "
+        "with no account can learn values from content they cannot "
+        "view. The restricted data itself was not read by this "
+        "check; the proven facts are the affected version and the "
+        "reachable JSON:API. Update Drupal core to 10.6.24, "
+        "11.4.15, 11.5.1 or 12.0.1 (for your branch; Drupal 8/9 and "
+        "11.0-11.3 must move to a supported release), or uninstall "
+        "the JSON:API module until you can. "
+        f"Evidence: version {ver_txt} disclosed; GET /jsonapi -> "
+        "200 JSON:API document; control path did not answer as "
+        "JSON:API.",
+        proof=f"Drupal {ver_txt} (affected range) + GET /jsonapi "
+              "200 JSON:API document, control path clean",
+        confidence="Confirmed (JSON:API reachable + affected version)",
+        cwe="CWE-862",
+        dedupe_key=("cve", "CVE-2026-154269", "jsonapi"))
 
 
 # ------------------------------------------------ vBulletin RCE (4.7)
@@ -647,6 +768,12 @@ def cms_scan(ctx, base, pages=None):
     if cms == "drupal":
         try:
             drupal_installer_check(ctx, base, cms, version)
+        except Exception:
+            pass
+        # Drupal JSON:API access bypass (CVE-2026-154269): affected
+        # disclosed version AND JSON:API answering anonymously.
+        try:
+            drupal_jsonapi_check(ctx, base, cms, version)
         except Exception:
             pass
     # vBulletin unauthenticated RCE (CVE-2026-137330): a PROVEN

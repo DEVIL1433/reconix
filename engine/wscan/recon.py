@@ -1,6 +1,7 @@
 """Reconnaissance: DNS, subdomains, ports, tech/CMS fingerprint, TLS, WHOIS, WAF."""
 import json
 import re
+import secrets
 import socket
 import time
 import ssl
@@ -71,6 +72,18 @@ CVE_MAP = [
 # a version match with HTTP/2 off is not reported.
 _APACHE_HTTP2_CVE = "CVE-2026-119618"
 _APACHE_HTTP2_RANGE = ((2, 4, 55), (2, 4, 70))
+# Second mod_http2 flaw, disclosed 2026-12-09 with httpd 2.4.72:
+# CVE-2026-137827 (critical, CWE-820) — missing synchronization when
+# concurrent HTTP/2 requests hit a resource that makes httpd do a
+# reverse-DNS lookup of the client address (Require host,
+# HostnameLookups On/Double, Allow/Deny from <hostname>). Heap
+# corruption, child crash, possibly RCE. Affected 2.4.17-2.4.71 —
+# note 2.4.71, the fix for CVE-2026-119618 above, is INSIDE this
+# range. The rDNS condition lives in server config and cannot be
+# observed from outside, so this finding is reported as possible
+# exposure with that condition stated plainly, never as confirmed.
+_APACHE_HTTP2_CVE2 = "CVE-2026-137827"
+_APACHE_HTTP2_RANGE2 = ((2, 4, 17), (2, 4, 71))
 _APACHE_RE = re.compile(r"Apache/(\d+)\.(\d+)\.(\d+)")
 
 
@@ -158,7 +171,9 @@ def apache_http2_rce_check(ctx, base, fingerprint):
             texts.append(f"{name}/{ver}")
     hay = " ".join(texts)
     version = parse_apache_version(hay)
-    if not _version_in_range(version, *_APACHE_HTTP2_RANGE):
+    in_first = _version_in_range(version, *_APACHE_HTTP2_RANGE)
+    in_second = _version_in_range(version, *_APACHE_HTTP2_RANGE2)
+    if not (in_first or in_second):
         return
     parts = urllib.parse.urlsplit(base or "")
     host = parts.hostname or ""
@@ -182,27 +197,58 @@ def apache_http2_rce_check(ctx, base, fingerprint):
         return
     distro = any(d in hay for d in
                  ("Debian", "Ubuntu", "Red Hat", "CentOS", "(Win32)"))
-    F.add("Critical",
-          f"Apache HTTP/2 RCE Exposure ({_APACHE_HTTP2_CVE})", base,
-          "This server runs Apache "
-          f"{'.'.join(map(str, version))} with HTTP/2 switched on. "
-          "That combination is exposed to a critical remote code "
-          "execution flaw in the HTTP/2 module "
-          f"({_APACHE_HTTP2_CVE}, CVSS 9.8): a crafted HTTP/2 request "
-          "can corrupt the server's memory and run commands. "
-          "Upgrade Apache to 2.4.71 or newer, or switch HTTP/2 off "
-          "until you can. Evidence: " + evidence + ". "
-          "CONFIDENCE: this match is banner/version-based. "
-          + ("The banner indicates a distribution build — distro "
-             "vendors BACKPORT security fixes without changing the "
-             "version string, so this may already be patched. "
-             "Verify before reporting."
-             if distro else
-             "Confirm the exact build before reporting."),
-          proof=evidence,
-          confidence="Possible (banner-based)",
-          cwe="CWE-362",
-          dedupe_key=("cve", _APACHE_HTTP2_CVE, "http2"))
+    if in_first:
+        F.add("Critical",
+              f"Apache HTTP/2 RCE Exposure ({_APACHE_HTTP2_CVE})", base,
+              "This server runs Apache "
+              f"{'.'.join(map(str, version))} with HTTP/2 switched on. "
+              "That combination is exposed to a critical remote code "
+              "execution flaw in the HTTP/2 module "
+              f"({_APACHE_HTTP2_CVE}, CVSS 9.8): a crafted HTTP/2 request "
+              "can corrupt the server's memory and run commands. "
+              "Upgrade Apache to 2.4.72 or newer, or switch HTTP/2 off "
+              "until you can. Evidence: " + evidence + ". "
+              "CONFIDENCE: this match is banner/version-based. "
+              + ("The banner indicates a distribution build — distro "
+                 "vendors BACKPORT security fixes without changing the "
+                 "version string, so this may already be patched. "
+                 "Verify before reporting."
+                 if distro else
+                 "Confirm the exact build before reporting."),
+              proof=evidence,
+              confidence="Possible (banner-based)",
+              cwe="CWE-362",
+              dedupe_key=("cve", _APACHE_HTTP2_CVE, "http2"))
+    if in_second:
+        F.add("Critical",
+              f"Apache HTTP/2 RCE Exposure ({_APACHE_HTTP2_CVE2})", base,
+              "This server runs Apache "
+              f"{'.'.join(map(str, version))} with HTTP/2 switched on. "
+              "Versions 2.4.17-2.4.71 carry a second critical "
+              "mod_http2 flaw "
+              f"({_APACHE_HTTP2_CVE2}, disclosed 2026-12-09, fixed in "
+              "2.4.72): concurrent HTTP/2 requests to a resource that "
+              "makes the server look up the client's hostname in DNS "
+              "(a 'Require host' rule, 'HostnameLookups On', or an "
+              "Allow/Deny rule naming a host) can corrupt memory, "
+              "crash the worker and possibly run commands. That "
+              "hostname-lookup condition is in the server config and "
+              "CANNOT be confirmed from outside — check the config "
+              "before reporting this as exploitable; if no such rule "
+              "exists, this flaw does not bite. Upgrade Apache to "
+              "2.4.72 or newer regardless. Evidence: " + evidence + ". "
+              "CONFIDENCE: banner/version-based, and conditional on "
+              "the hostname-lookup config above. "
+              + ("The banner indicates a distribution build — distro "
+                 "vendors BACKPORT security fixes without changing the "
+                 "version string, so this may already be patched. "
+                 "Verify before reporting."
+                 if distro else
+                 "Confirm the exact build before reporting."),
+              proof=evidence,
+              confidence="Possible (banner-based, config-dependent)",
+              cwe="CWE-820",
+              dedupe_key=("cve", _APACHE_HTTP2_CVE2, "http2"))
 
 
 # NGINX HTTP/2 RCE exposure ("nginx2root", CVE-2026-123007 /
@@ -462,7 +508,7 @@ def subdomain_enum(domain, timeout=4):
     try:
         req = urllib.request.Request(
             f"https://crt.sh/?q=%25.{domain}&output=json",
-            headers={"User-Agent": "Reconix/4.7.2"})
+            headers={"User-Agent": "Reconix/4.9"})
         with urllib.request.urlopen(req, timeout=8) as r:
             for entry in json.loads(r.read().decode(errors="replace")):
                 for name in entry.get("name_value", "").split("\n"):
@@ -616,6 +662,107 @@ def fingerprint(base_resp, pages):
             "generator": cms_version}
 
 
+# Exposed Vite dev server (CVE-2026-140097, CVSS 4.0 9.1, CISA KEV
+# 2026-12-11) — a code-injection flaw in the Vite development server
+# lets an unauthenticated remote attacker read local files and run
+# code in the dev process, but only when the dev server is exposed
+# to the network (--host / server.host, or behind a reverse proxy).
+# Fixed 2026-11-09 in vite 6.4.6 / 7.3.8 / 8.1.7 / 8.2.5 / 8.3.7
+# (vite-plus 1.5.1); affected 4.0.0-6.4.5, 7.0.0-7.3.7, 8.0.0-8.1.6,
+# 8.2.0-8.2.4, 8.3.0-8.3.6. This check NEVER sends the exploit: it
+# only fetches /@vite/client, the HMR client script a dev server
+# serves and a production build never does, and requires Vite's own
+# markers in the body plus a control request that must NOT return
+# the same markers (an SPA catch-all answering every path with the
+# same page never flags). The dev-server exposure itself is the
+# proven fact; the version is usually not disclosed, so the CVE is
+# stated as conditional on the version unless a version string is
+# actually seen in the client body.
+_VITE_CVE = "CVE-2026-140097"
+_VITE_MARKERS = ("createHotContext", "import.meta.hot", "__vite__",
+                 "vite/client")
+
+
+def vite_version_affected(version):
+    """True when a vite version tuple is in the CVE-2026-140097 range."""
+    if version is None:
+        return False
+    return ((4, 0, 0) <= version <= (6, 4, 5) or
+            (7, 0, 0) <= version <= (7, 3, 7) or
+            (8, 0, 0) <= version <= (8, 1, 6) or
+            (8, 2, 0) <= version <= (8, 2, 4) or
+            (8, 3, 0) <= version <= (8, 3, 6))
+
+
+def _vite_markers_in(body):
+    return [m for m in _VITE_MARKERS if m in (body or "")]
+
+
+def vite_dev_server_check(ctx, base):
+    """Exposed Vite dev server. Never raises, never sends the exploit."""
+    client = ctx.client
+    root = (base or "").rstrip("/") + "/"
+    resp = client.fetch(root + "@vite/client")
+    if resp is None or resp.status != 200:
+        return
+    markers = _vite_markers_in(resp.body)
+    if len(markers) < 2:
+        return
+    # Control: a random sibling path must not return the same client
+    # markers — otherwise this is a catch-all, not a dev server.
+    control = client.fetch(
+        root + "@vite/reconix-control-" + secrets.token_hex(6))
+    if control is not None and control.status == 200 and \
+            len(_vite_markers_in(control.body)) >= 2:
+        return
+    m = re.search(r"vite[/@ ]v?(\d+)\.(\d+)\.(\d+)", resp.body or "",
+                  re.I)
+    version = tuple(int(g) for g in m.groups()) if m else None
+    affected = vite_version_affected(version)
+    ver_txt = ".".join(map(str, version)) if version else None
+    if affected:
+        severity = "Critical"
+        title = f"Exposed Vite Dev Server RCE ({_VITE_CVE})"
+        detail = (f"The Vite dev server here reports version {ver_txt}, "
+                  f"inside the {_VITE_CVE} affected range (CVSS 9.1, "
+                  "actively exploited, CISA KEV): an unauthenticated "
+                  "attacker can read local files and run code in the "
+                  "dev process. ")
+    elif version:
+        severity = "High"
+        title = "Exposed Vite Dev Server"
+        detail = (f"The Vite dev server here reports version {ver_txt}, "
+                  f"outside the {_VITE_CVE} affected ranges, but a dev "
+                  "server should still never face the network: it "
+                  "serves unbuilt source and local file paths. ")
+    else:
+        severity = "High"
+        title = "Exposed Vite Dev Server"
+        detail = ("A Vite development server is reachable here. Its "
+                  "version is not disclosed, so check it now: versions "
+                  "4.0.0-6.4.5, 7.0.0-7.3.7, 8.0.0-8.1.6, 8.2.0-8.2.4 "
+                  f"and 8.3.0-8.3.6 carry {_VITE_CVE} (CVSS 9.1, "
+                  "actively exploited, CISA KEV) — unauthenticated "
+                  "local-file read and code execution in the dev "
+                  "process. ")
+    evidence = (f"GET /@vite/client -> 200 with Vite HMR markers "
+                f"({', '.join(markers)}); control path did not return "
+                "them")
+    ctx.findings.add(
+        severity, title, root + "@vite/client",
+        detail + "Take the dev server off the network (bind it to "
+        "localhost, remove --host / server.host, or block it at the "
+        "proxy), upgrade Vite to 6.4.6 / 7.3.8 / 8.1.7 / 8.2.5 / "
+        "8.3.7 or newer for your line, restart it, and treat any "
+        "secrets on that machine as exposed if it ran an affected "
+        "version while reachable. Evidence: " + evidence + ".",
+        proof=evidence,
+        confidence="Confirmed (dev server reachable)" if not affected
+        else "Confirmed (dev server + affected version)",
+        cwe="CWE-489",
+        dedupe_key=("vite", "dev-server"))
+
+
 def run_recon(ctx, base):
     """Returns a recon dict; also emits findings for ports/TLS/CVE/tech."""
     F, client = ctx.findings, ctx.client
@@ -676,6 +823,12 @@ def run_recon(ctx, base):
         php_session_rce_check(ctx, base, recon["fingerprint"])
     except Exception as e:
         emit(f"PHP session check partial failure: {e}")
+    # Exposed Vite dev server (CVE-2026-140097): one safe GET of
+    # /@vite/client plus a control path; never the exploit.
+    try:
+        vite_dev_server_check(ctx, base)
+    except Exception as e:
+        emit(f"Vite dev server check partial failure: {e}")
     emit("Recon: port scan (top ports)")
     scan_ports = list(dict.fromkeys(COMMON_PORTS + [port]))
     recon["ports"] = port_scan(host, ports=scan_ports)

@@ -1,3 +1,52 @@
+**New in 4.9 (weekly improvement, 2026-12-21):** two checks from this
+week's CISA KEV batch, both proof-guarded. **Next.js middleware
+authorization bypass (CVE-2025-29927, CVSS 9.1, KEV 16 Dec 2026)** —
+Next.js trusted its own internal `x-middleware-subrequest` header from
+any sender, so one extra header skips middleware and any login check
+that lives only there (self-hosted 11.1.4–<12.3.5, 13.0.0–<13.5.9,
+14.0.0–<14.2.25, 15.0.0–<15.2.3). The check never claims it from a
+version: a protected path (crawled routes first, then common
+admin/dashboard/account paths) must refuse a plain request, still
+refuse a random control header value, open with real content for a
+middleware name (`middleware`, `src/middleware`, the five-times repeat
+15.x wants, `pages/_middleware`), and refuse again afterwards.
+**Drupal JSON:API access bypass (CVE-2026-154269, SA-CORE-2026-020,
+Critical, exploited, KEV 17 Dec 2026)** — JSON:API does not
+sufficiently check access to restricted data, so anonymous visitors
+can learn values from content they cannot view. The check does not
+read restricted data: it reports only when a disclosed core version
+is in the affected ranges (before 10.6.24, 11.0.0–<11.4.15, 11.5.0,
+12.0.0; 8/9 and 11.0–11.3 have no fix) AND `/jsonapi` actually answers
+anonymously with a real JSON:API document, with a random control path
+that must not answer the same way. An unknown version is never
+claimed. The Drupal installer remediation now also points at the
+newer fixed releases (10.6.24 / 11.4.15 / 11.5.1 / 12.0.1).
+
+**New in 4.8 (weekly improvement, 2026-12-14):** two genuinely missing
+checks, both proof-guarded. **Apache mod_http2 RCE — CVE-2026-137827
+(critical, CWE-820)** — disclosed 9 Dec 2026, fixed in httpd 2.4.72:
+missing synchronization when concurrent HTTP/2 requests hit a resource
+that makes the server look up the client's hostname in DNS (`Require
+host`, `HostnameLookups On`, Allow/Deny naming a host) can corrupt heap
+memory and possibly run commands. Affected 2.4.17–2.4.71 — note 2.4.71,
+last month's fix for CVE-2026-119618, is inside this range, so a server
+patched in November still needs 2.4.72. The hostname-lookup condition
+lives in server config and cannot be seen from outside, so the check
+reports possible exposure only when the banner version is in range AND
+HTTP/2 is actually negotiated, with the config condition stated plainly
+in the finding. **Exposed Vite dev server (CVE-2026-140097, CVSS 9.1,
+CISA KEV 11 Dec 2026)** — a code-injection flaw in the Vite development
+server (fixed 9 Nov 2026 in 6.4.6 / 7.3.8 / 8.1.7 / 8.2.5 / 8.3.7) is
+being exploited against dev servers exposed to the network. The check
+never sends the exploit: it fetches `/@vite/client` — the HMR script a
+dev server serves and a production build never does — requires Vite's
+own markers in the body, and a random control path must not return the
+same markers, so an SPA catch-all never flags. The proven fact is the
+reachable dev server (High); it is Critical only when a disclosed
+version is inside the affected ranges, and the finding says plainly
+when the version is not disclosed.
+Tests: 16 new, full suite 398 tests OK (2 skipped).
+
 **New in 4.7.2 (redesign, 2026-12-07):** the Scan section now uses Devil's supplied dark card design — Target and Crawl settings cards, collapsible Authentication / Access control / Integrations / Nuclei cards, a Scan behaviour card, and a bottom Start Scan button. Every field, button and ID is unchanged, so scans run exactly as before; only the layout changed. The VAPT section and the rest of the dashboard are untouched.
 
 **New in 4.7.1 (fix, 2026-12-07):** report downloads work again. Every download link (HTML/PDF/JSON/CSV/DOCX/XLSX/HAR) and the VAPT auto-download used to get `401 API token required`, because a plain browser navigation cannot send the `X-Api-Key` header the loopback token check wants. Download routes now also accept the same token as `?token=` — JSON API routes and POSTs stay header-only.
@@ -481,8 +530,12 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   React Server Components RCE (React2Shell, CVE-2025-55182 — proven by
   computed arithmetic returned in the redirect header),
   HTTP Parameter Pollution (duplicate-parameter validation bypass),
-  Apache HTTP/2 RCE exposure (CVE-2026-119618 — banner version in range
-  AND negotiated HTTP/2, never the crashing trigger request),
+  Apache HTTP/2 RCE exposure (CVE-2026-119618 + CVE-2026-137827 —
+  banner version in range AND negotiated HTTP/2, never the crashing
+  trigger request; the 137827 hostname-lookup condition is stated as
+  config-dependent),
+  exposed Vite dev server (CVE-2026-140097 — /@vite/client HMR markers
+  plus a control path, never the exploit),
   NGINX HTTP/2 RCE exposure (nginx2root, CVE-2026-123007 — same shape,
   fixed releases excluded from the range),
   PHP session RCE exposure (phpAfterShell, CVE-2026-126714 — disclosed
@@ -494,6 +547,12 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   canary coming back counts as proof, never the version banner),
   CSP directive audit (missing/wildcard base-uri, missing form-action,
   script-src 'wasm-unsafe-eval' — passive, header policies only),
+  Next.js middleware authorization bypass (CVE-2025-29927 — protected
+  path refuses plain + control-header requests, opens only for a real
+  x-middleware-subrequest value, refuses again after),
+  Drupal JSON:API access-bypass exposure (CVE-2026-154269 — affected
+  disclosed version AND /jsonapi answering anonymously, control path
+  clean; restricted data itself is never read),
   secrets in public OpenAPI/Swagger specs (masked, line-level),
   session pre-auth issuance, cache poisoning, rate-limit burst, race burst,
   sensitive-path discovery.

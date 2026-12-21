@@ -329,8 +329,9 @@ def _looks_like_nextjs(resp):
     powered = (resp.header("x-powered-by") or "").lower()
     if "next.js" in powered:
         return True
-    body = resp.body or ""
-    return "__next_data__" in body or "_next/static" in body
+    body = (resp.body or "").lower()
+    return ("__next_data__" in body or "_next/static" in body
+            or "__next_f" in body)
 
 
 def _rsc_proof_in(resp, product):
@@ -388,6 +389,156 @@ def react2shell_check(ctx, url):
                         f"header",
                   param="", resp=r, cwe="CWE-502",
                   payload=body.decode(errors="replace"))
+            return
+
+
+# ------------------------------------------------ Next.js middleware (4.9)
+# Next.js middleware authorization bypass — CVE-2025-29927 (CVSS 9.1,
+# CISA KEV 2026-12-16, actively exploited): Next.js marked its own
+# internal middleware fetches with the x-middleware-subrequest header
+# and trusted that header from ANY sender, so an outside request
+# carrying it skips middleware entirely — including any login check
+# that lives only there. Affected self-hosted (next start /
+# standalone) 11.1.4-<12.3.5, 13.0.0-<13.5.9, 14.0.0-<14.2.25,
+# 15.0.0-<15.2.3; fixed 12.3.5 / 13.5.9 / 14.2.25 / 15.2.3.
+#
+# Proof is a differential, never a version claim (the version is not
+# reliably disclosed anyway): a candidate protected path must refuse
+# a plain request (401/403, or a redirect to a login page), must
+# still refuse the same request carrying a random control value in
+# the header, and must then answer 200 with real content when the
+# header carries a middleware name — and refuse again afterwards.
+# The control value rules out "any extra header opens it" and the
+# final re-check rules out a session cookie or a flaky gate. Only
+# GETs are sent; nothing is changed on the target.
+_NEXT_MW_PATHS = ("/admin", "/dashboard", "/account", "/profile",
+                  "/settings", "/private", "/protected", "/api/admin",
+                  "/api/users", "/api/me", "/admin/dashboard",
+                  "/user/dashboard")
+_NEXT_MW_VALUES = ("middleware", "src/middleware",
+                   ":".join(["middleware"] * 5),
+                   ":".join(["src/middleware"] * 5),
+                   "pages/_middleware")
+_NEXT_MW_HINT = re.compile(
+    r"/(admin|dashboard|account|profile|settings|private|protected)"
+    r"(/|$)", re.I)
+
+
+def _mw_is_protected(resp):
+    """True when a response is a login gate: 401/403, or a redirect
+    whose Location points at a login/sign-in/auth page."""
+    if resp is None or not resp.status:
+        return False
+    if resp.status in (401, 403):
+        return True
+    if resp.status in (301, 302, 303, 307, 308):
+        loc = (resp.header("location") or "").lower()
+        return any(k in loc for k in
+                   ("login", "signin", "sign-in", "auth"))
+    return False
+
+
+def _mw_is_open(resp):
+    """True when a response is real content, not a login page served
+    with a 200: non-trivial body and no password form."""
+    if resp is None or resp.status != 200:
+        return False
+    body = resp.body or ""
+    if len(body.strip()) < 40:
+        return False
+    low = body.lower()
+    if 'type="password"' in low or "type='password'" in low:
+        return False
+    return True
+
+
+def nextjs_middleware_bypass_check(ctx, url, page_urls=None):
+    """Next.js middleware bypass (CVE-2025-29927). Never raises.
+
+    Gated on a Next.js fingerprint. Candidate protected paths come
+    from the crawled pages first (real routes), then a small common
+    list. One finding per site, on the first proven path."""
+    client, F = ctx.client, ctx.findings
+    base = client.fetch(url)
+    if not _looks_like_nextjs(base):
+        return
+    parts = urllib.parse.urlsplit(url)
+    root = f"{parts.scheme}://{parts.netloc}"
+    candidates = []
+    for u in (page_urls or []):
+        p = urllib.parse.urlsplit(u)
+        if p.netloc == parts.netloc and _NEXT_MW_HINT.search(p.path):
+            if p.path not in candidates:
+                candidates.append(p.path)
+    for p in _NEXT_MW_PATHS:
+        if p not in candidates:
+            candidates.append(p)
+    for path in candidates[:16]:
+        if ctx.stop.is_set():
+            return
+        target = root + path
+        try:
+            plain = client.fetch(target)
+        except Exception:
+            continue
+        if not _mw_is_protected(plain):
+            continue
+        # Control: a random header value must NOT open the gate.
+        try:
+            ctrl = client.fetch(
+                target, headers={"x-middleware-subrequest":
+                                 "reconix-control-7f3a"})
+        except Exception:
+            continue
+        if not _mw_is_protected(ctrl):
+            continue
+        for value in _NEXT_MW_VALUES:
+            if ctx.stop.is_set():
+                return
+            try:
+                probe = client.fetch(
+                    target, headers={"x-middleware-subrequest": value})
+            except Exception:
+                continue
+            if not _mw_is_open(probe):
+                continue
+            # Re-check: the plain request must be refused again, so
+            # the opening is tied to the header, not to a cookie the
+            # probe set or a gate that stopped working.
+            try:
+                again = client.fetch(target)
+            except Exception:
+                return
+            if not _mw_is_protected(again):
+                return
+            F.add("Critical",
+                  "Next.js Middleware Authorization Bypass "
+                  "(CVE-2025-29927)",
+                  target,
+                  "This Next.js site checks logins in middleware, and "
+                  "the middleware can be switched off by the visitor: "
+                  "adding one header (x-middleware-subrequest) makes "
+                  "the server skip the login check and serve the "
+                  "protected page to anyone (CVE-2025-29927, CVSS "
+                  "9.1, actively exploited — CISA KEV 16 Dec 2026). "
+                  "Upgrade Next.js to 12.3.5, 13.5.9, 14.2.25 or "
+                  "15.2.3 (or newer for your line), block the "
+                  "x-middleware-subrequest header at the proxy/CDN "
+                  "until then, and re-check the login inside the "
+                  "page/API itself, not only in middleware. "
+                  f"Evidence: GET {path} without the header -> "
+                  f"{plain.status} (login gate); with a random "
+                  f"control value -> {ctrl.status} (still gated); "
+                  f"with x-middleware-subrequest: {value} -> 200 "
+                  "with the protected content; plain request again "
+                  f"-> {again.status}.",
+                  proof=f"GET {path}: plain {plain.status}, control "
+                        f"header {ctrl.status}, "
+                        f"x-middleware-subrequest={value} 200, "
+                        f"plain again {again.status}",
+                  confidence="Confirmed (differential proof)",
+                  cwe="CWE-862",
+                  dedupe_key=("cve", "CVE-2025-29927", "middleware"))
             return
 
 

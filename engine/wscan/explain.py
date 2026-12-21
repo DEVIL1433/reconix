@@ -182,6 +182,21 @@ _RULES = [
     (("open port", "exposed service", "port scan"),
      "A service is reachable from the internet that usually should not be. "
      "Each open service is another door an attacker can try."),
+    (("middleware bypass", "next.js"),
+     "The site checks logins in a gatekeeper step (middleware), but a "
+     "visitor can switch that step off by adding one special header to "
+     "their request. Protected pages then open with no login at all, "
+     "so the site needs an upgrade and the header blocked."),
+    (("json:api",),
+     "The site's data feed (JSON:API) does not check properly who may "
+     "see restricted content. A visitor with no account can learn "
+     "values from pages they should never see, so the site needs the "
+     "security update, or the feed switched off until then."),
+    (("vite",),
+     "A development server meant only for the programmer's own "
+     "computer is open to the network. A known flaw in it can let a "
+     "stranger read files and run code on that machine, so it must "
+     "come off the network and be upgraded."),
     (("http/2", "http2"),
      "The web server runs an old version with HTTP/2 switched "
      "on. That exact combination has a known flaw that can let an "

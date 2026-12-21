@@ -113,7 +113,8 @@ class TestApacheHttp2Check(unittest.TestCase):
             fp = _fingerprint_for(base)
             self.assertIn("Apache/2.4.63", fp["tech"])
             recon_mod.apache_http2_rce_check(ctx, base, fp)
-            self.assertEqual(len(F.items), 1)
+            # 2.4.63 is inside BOTH mod_http2 ranges (119618 + 137827)
+            self.assertEqual(len(F.items), 2)
             f = F.items[0]
             self.assertEqual(f["severity"], "Critical")
             self.assertIn("CVE-2026-119618", f["title"])
@@ -124,7 +125,7 @@ class TestApacheHttp2Check(unittest.TestCase):
             srv.shutdown()
 
     def test_patched_version_no_finding(self):
-        srv, base = _serve(_make_apache_handler("Apache/2.4.71", True))
+        srv, base = _serve(_make_apache_handler("Apache/2.4.72", True))
         try:
             ctx, F = _ctx(base)
             recon_mod.apache_http2_rce_check(
@@ -211,7 +212,7 @@ class TestApacheHttp2Tls(unittest.TestCase):
             ctx, F = _ctx(base)
             recon_mod.apache_http2_rce_check(
                 ctx, base, _fingerprint_for(base))
-            self.assertEqual(len(F.items), 1)
+            self.assertEqual(len(F.items), 2)
             self.assertIn("CVE-2026-119618", F.items[0]["title"])
             self.assertIn("h2", F.items[0]["proof"])
         finally:
