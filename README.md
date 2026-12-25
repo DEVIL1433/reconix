@@ -98,7 +98,7 @@ first run (More info -> Run anyway). Source and build instructions:
 [`windows/`](windows/README.md).
 
 <p align="center">
-  <img src="windows/screenshots/history-domain-dashboard.png" alt="Reconix Windows — History domain dashboard" width="720">
+  <img src="windows/img/history-domain-dashboard.png" alt="Reconix Windows — History domain dashboard" width="720">
 </p>
 
 ## Repository layout
