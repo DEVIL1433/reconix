@@ -59,9 +59,16 @@ def rfi_url(ctx, url):
         probe = ctx.oob.url(token) + "/rfi.txt"
         r = client.fetch(with_param(url, name, probe))
         if r.status and f"OOBMARK-{token}" in (r.body or ""):
-            F.add("Critical", "Remote File Inclusion (RFI)", url,
-                  f"Parameter '{name}' includes and EXECUTES/EMBEDS a remote "
-                  f"file from an attacker server (OOB content in response).",
+            F.add("Critical",
+                  "Server-Side Request Forgery / Remote File Inclusion "
+                  "(remote content embedded)",
+                  url,
+                  f"Parameter '{name}' made the server fetch a remote "
+                  f"file from an attacker server and embed its content "
+                  f"in the response. If the content is included as code "
+                  f"this is RFI (RCE); if merely fetched, it is SSRF "
+                  f"with in-band read — either way internal services "
+                  f"are reachable.",
                   proof=f"OOB content marker OOBMARK-{token} embedded in response",
                   param=name, resp=r, cwe="CWE-98", payload=probe)
             return
@@ -89,9 +96,20 @@ def nosql_url(ctx, url):
         r = client.fetch(probe_url)
         if not (r.status and base.status):
             continue
-        hit = next((p for p in NOSQL_ERRORS if re.search(p, r.body or "")), "")
+        hit = next((p for p in NOSQL_ERRORS
+                    if re.search(p, r.body or "")
+                    and not re.search(p, base.body or "")), "")
         sim = _sim(ctx, base.body, r.body)
-        if hit or (r.status == 200 and sim > 0.9 and len(r.body) > 200):
+        # Negative control: a plain no-match value in the same field.
+        # An IGNORED parameter answers baseline-identical to both the
+        # operator and the plain probe — that used to flag Possible
+        # NoSQL on every ignored parameter with a >200-byte page.
+        plain = client.fetch(with_param(url, name, "wscaninvalid"))
+        sim_plain = _sim(ctx, base.body, plain.body) \
+            if plain.status else 1.0
+        if hit or (r.status == 200 and sim > 0.9
+                   and len(r.body) > 200
+                   and sim_plain < sim - 0.15):
             F.add("Medium", "Possible NoSQL Injection (operator injection)", url,
                   f"Parameter '{name}' accepts Mongo-style operators "
                   f"({name}[$ne]) — the response "
@@ -111,8 +129,9 @@ def ldap_url(ctx, url):
         for probe in ("*", "admin)(&)", ")(|(cn=*))"):
             r = client.fetch(with_param(url, name, probe))
             hit = next((p for p in LDAP_ERRORS
-                        if re.search(p, r.body or "", re.I)), "")
-            if r.status and hit and hit not in (base.body or ""):
+                        if re.search(p, r.body or "", re.I)
+                        and not re.search(p, base.body or "", re.I)), "")
+            if r.status and hit:
                 F.add("Medium", "Possible LDAP Injection", url,
                       f"Wildcard probe in parameter '{name}' triggers an LDAP "
                       f"error/signature ({hit}).",
@@ -180,11 +199,17 @@ def default_creds_check(ctx, page_url, form):
         r = attempt(user, pw)
         body = (r.body or "").lower()
         failed = any(w in body for w in FAILED_WORDS)
-        success_signs = any(w in body for w in SUCCESS_WORDS)
+        _base_body = (baseline.body or "").lower()
+        # Success words already present in the FAILED-login baseline
+        # ("Welcome, guest" on every response) prove nothing.
+        success_signs = any(w in body and w not in _base_body
+                            for w in SUCCESS_WORDS)
         redirected = r.status in (301, 302, 303) and \
-            "login" not in r.header("location")
-        differs = abs(len(r.body or "") - len(baseline.body or "")) > 120
-        success = (not failed and r.status == 200
+            "login" not in r.header("location") and \
+            r.header("location") != baseline.header("location")
+        differs = abs(len(r.body or "") - len(baseline.body or "")) > 120 \
+            and _sim(ctx, baseline.body, r.body) < 0.85
+        success = (not failed and r.status in (200, 301, 302, 303)
                    and (success_signs or redirected or differs))
         if success:
             F.add("Critical", "Default Credentials Accepted", action,
@@ -252,10 +277,14 @@ def idor_check(ctx, param_urls):
 def cache_poison_check(ctx, base):
     F, client = ctx.findings, ctx.client
     poison = "wscan-poison.example"
+    _before = client.fetch(base)
+    if poison in (_before.body or ""):
+        return  # already there without us: not our poison
     client.fetch(base, headers={"X-Forwarded-Host": poison,
                                 "X-Host": poison})
     r = client.fetch(base)
-    if poison in (r.body or ""):
+    r2 = client.fetch(base)
+    if poison in (r.body or "") and poison in (r2.body or ""):
         F.add("High", "Web Cache Poisoning (unkeyed Host header)", base,
               "A request with a forged X-Forwarded-Host was stored/reflected "
               "such that a subsequent NORMAL request still contains the "

@@ -51,8 +51,25 @@ EXPOSED_FILES = {
                ("/sites/default/settings.php", "config")),
 }
 
-SECRET_MARKERS = ("DB_PASSWORD", "DB_USER", "define(", "password",
-                  "$databases", "hash_salt")
+# Bare "password" is not secret material — any page mentioning the
+# word served at a config path used to become a Critical.
+SECRET_MARKERS = ("DB_PASSWORD", "DB_USER", "define(", "$databases",
+                  "hash_salt", "$dbpass", "public $password",
+                  "database password")
+
+# Content that proves an exposed info file is the real file, not the
+# app's soft-404 / SPA shell wearing a 200 (bait-server false positive:
+# readme.html + license.txt Low findings on a site with no CMS at all).
+_INFO_MARKERS = {
+    ("wordpress", "readme"): ("wordpress",),
+    ("wordpress", "license"): ("wordpress", "gpl", "gnu general"),
+    ("joomla", "readme"): ("joomla",),
+    ("joomla", "license"): ("gnu general", "gpl", "joomla"),
+    ("joomla", "manifest"): ("<extension", "joomla", "<version>"),
+    ("drupal", "changelog"): ("drupal",),
+    ("drupal", "license"): ("gnu general", "gpl", "drupal"),
+    ("drupal", "readme"): ("drupal",),
+}
 
 
 # ------------------------------------------------------------- detection
@@ -216,6 +233,9 @@ def exposed_files_check(ctx, base, cms):
         r = ctx.client.fetch(url)
         if r.status != 200 or not (r.body or "").strip():
             continue
+        _cal = getattr(ctx, "calibrator", None)
+        if _cal is not None and _cal.is_soft404(r):
+            continue  # the not-found page wearing a 200 is not a file
         rec = {"path": path, "kind": kind, "url": url}
         reachable.append(rec)
         if kind == "config":
@@ -237,6 +257,10 @@ def exposed_files_check(ctx, base, cms):
                     proof=(r.body or "")[:200], resp=r, cwe="CWE-200")
             continue
         if kind in ("readme", "license", "changelog", "manifest"):
+            _markers = _INFO_MARKERS.get((cms, kind), ())
+            if _markers and not any(m in r.body.lower()
+                                    for m in _markers):
+                continue  # right status, wrong content: not this file
             ctx.findings.add(
                 "Low", "CMS Information File Exposed", url,
                 f"A CMS {kind} file is publicly reachable and discloses "
@@ -746,11 +770,21 @@ def cms_scan(ctx, base, pages=None):
         # Second chance: probe the CMS tell-tale paths directly.
         parts = urllib.parse.urlsplit(base)
         root = f"{parts.scheme}://{parts.netloc}"
-        for probe_path, guess in (
-                ("/wp-json/", "wordpress"), ("/wp-login.php", "wordpress"),
-                ("/administrator/", "joomla"), ("/user/login", "drupal")):
+        # A bare 200 proves nothing on a soft-404 site (every path
+        # answers 200 there): the tell-tale page must carry its CMS's
+        # own markers and not be the not-found page.
+        for probe_path, guess, markers in (
+                ("/wp-json/", "wordpress", ("namespaces", "wp/v2")),
+                ("/wp-login.php", "wordpress",
+                 ("wp-login", "wordpress", "user_login")),
+                ("/administrator/", "joomla", ("joomla", "com_login")),
+                ("/user/login", "drupal",
+                 ("drupal", "user-login-form", "edit-name"))):
             rr = ctx.client.fetch(root + probe_path)
-            if rr.status == 200 and rr.body:
+            _cal = getattr(ctx, "calibrator", None)
+            if rr.status == 200 and rr.body and \
+                    any(m in rr.body.lower() for m in markers) and \
+                    not (_cal is not None and _cal.is_soft404(rr)):
                 cms, confidence = guess, "low"
                 signals.append(f"reachable tell-tale path {probe_path}")
                 break

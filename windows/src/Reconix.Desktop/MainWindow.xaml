@@ -1,0 +1,1331 @@
+<Window x:Class="Reconix.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Reconix.Desktop"
+        Title="Reconix — Engine 4.9"
+        Icon="/assets/reconix-mark.png"
+        Width="1180" Height="680" MinWidth="980" MinHeight="540"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="250"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar (Design B) -->
+        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="16,20,16,16">
+                <StackPanel DockPanel.Dock="Top">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+                        <Image Width="46" Height="46"
+                               Source="/assets/reconix-logo.png"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="RECONIX" FontWeight="Bold" FontSize="16"/>
+                            <TextBlock Text="Web Vulnerability Scanner" FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button x:Name="NewScanButton" Content="+ New Scan"
+                            Style="{StaticResource AccentButton}" Padding="12"
+                            Margin="0,0,0,18" Click="NewScan_Click"/>
+
+                    <Button x:Name="NavDashboard" Content="⌂  Dashboard"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Dashboard"/>
+                    <Button x:Name="NavNewScan" Content="◎  New Scan"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="NewScan"/>
+                    <Button x:Name="NavFindings" Content="⚠  Findings"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Findings"/>
+                    <Button x:Name="NavReports" Content="▤  Reports"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Reports"/>
+                    <Button x:Name="NavHistory" Content="◷  History"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="History"/>
+                    <Button x:Name="NavTools" Content="⚒  Tools"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Tools"/>
+                    <Button x:Name="NavSettings" Content="⚙  Settings"
+                            Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Settings"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom">
+                    <TextBlock Text="Built by xdynamo25" FontSize="12"
+                               Foreground="{StaticResource MutedBrush}"/>
+                </StackPanel>
+                <TextBlock/>
+            </DockPanel>
+        </Border>
+
+        <!-- Main area: one page visible at a time -->
+        <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="34,30">
+                <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="30"
+                           FontWeight="Bold"/>
+                <TextBlock x:Name="PageSubtitle"
+                           Text="Scan overview, statistics and recent activity."
+                           Foreground="{StaticResource MutedBrush}" FontSize="14"
+                           Margin="0,6,0,22"/>
+            <!-- PAGE: Dashboard (exact layout Devil picked 2026-12-26:
+                 ring severity cards, stat cards, target table,
+                 top vulnerabilities; deep blue-black like the shot) -->
+            <StackPanel x:Name="DashboardPage">
+                <local:DashboardView DataContext="{Binding Dashboard}"/>
+            </StackPanel>
+
+            <!-- PAGE: New Scan -->
+            <StackPanel x:Name="NewScanPage" Visibility="Collapsed">
+                    <!-- Start a scan -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="Start a scan" FontSize="18"
+                                       FontWeight="SemiBold" Margin="0,0,0,16"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TargetBox" Grid.Column="0"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Text="http://testaspnet.vulnweb.com"/>
+                                <ComboBox x:Name="ProfileBox" Grid.Column="1"
+                                          Style="{StaticResource DarkComboBox}"
+                                          Width="150" Margin="10,0,0,0"
+                                          SelectedIndex="1">
+                                    <ComboBoxItem Content="quick"/>
+                                    <ComboBoxItem Content="full"/>
+                                    <ComboBoxItem Content="api"/>
+                                    <ComboBoxItem Content="passive"/>
+                                    <ComboBoxItem Content="recon"/>
+                                </ComboBox>
+                                <Button x:Name="StartButton" Grid.Column="2"
+                                        Content="▶ Start Scan"
+                                        Style="{StaticResource AccentButton}"
+                                        Padding="26,12" Margin="10,0,0,0"
+                                        Click="Start_Click"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <TextBlock Text="Max pages" VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                                <TextBox x:Name="MaxPagesBox" Width="60" Text="60"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Padding="8,6" Margin="8,0,20,0"/>
+                                <TextBlock Text="Depth" VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                                <TextBox x:Name="MaxDepthBox" Width="50" Text="3"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Padding="8,6" Margin="8,0,20,0"/>
+                                <TextBlock Text="Threads" VerticalAlignment="Center"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                                <TextBox x:Name="ThreadsBox" Width="50" Text="6"
+                                         Style="{StaticResource DarkTextBox}"
+                                         Padding="8,6" Margin="8,0,20,0"/>
+                                <Button x:Name="PauseButton" Content="Pause"
+                                        Style="{StaticResource NavButton}"
+                                        Visibility="Collapsed" Click="Pause_Click"/>
+                                <Button x:Name="StopButton" Content="Stop"
+                                        Style="{StaticResource NavButton}"
+                                        Visibility="Collapsed" Click="Stop_Click"/>
+                            </StackPanel>
+
+                            <ProgressBar x:Name="ScanProgress" Height="8" Minimum="0"
+                                         Maximum="100" Value="{Binding Progress}"
+                                         Margin="0,18,0,0"
+                                         Foreground="{StaticResource AccentBrush}"
+                                         Background="{StaticResource InputBrush}"
+                                         BorderThickness="0"/>
+                            <TextBlock Text="{Binding Status}" FontSize="13"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       Margin="0,10,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="Live scan log" FontSize="14"
+                                       FontWeight="SemiBold" Margin="0,16,0,8"/>
+                            <ListBox x:Name="ScanLog" Height="190"
+                                     Background="{StaticResource InputBrush}"
+                                     BorderBrush="{StaticResource BorderBrush}"
+                                     BorderThickness="1"
+                                     Foreground="{StaticResource MutedBrush}"
+                                     FontFamily="Consolas" FontSize="12"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                    </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Authentication" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Optional. Log in before scanning, or paste a session cookie. Passwords and cookies are never saved or logged."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Auth user" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="AuthUserBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Auth password" Style="{StaticResource FieldLabel}"/>
+                                <PasswordBox x:Name="AuthPassBox" Style="{StaticResource DarkPasswordBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Login URL" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="AuthUrlBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="Defaults to /login on the target"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Session cookie" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CookieBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="Paste a logged-in session, e.g. session=..."/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Cookie B (IDOR)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CookieBBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="Second user's session, for cross-user access checks"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Admin cookie (matrix)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CookieAdminBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="Admin session, for the role access matrix"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Advanced" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Proxy, custom headers and extra scan options."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Proxy (Burp)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="ProxyBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. http://127.0.0.1:8080"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="OpenAPI spec URL" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="OpenApiBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Delay (sec)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="DelayBox" Width="80" Text="0"
+                                         Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Custom headers (one per line: Name: value)"
+                                           Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="HeadersBox" Style="{StaticResource DarkTextBox}"
+                                         Height="72" AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Seed URLs (one per line)"
+                                           Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="SeedUrlsBox" Style="{StaticResource DarkTextBox}"
+                                         Height="72" AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                        <WrapPanel Margin="0,16,0,0">
+                            <CheckBox x:Name="AuthTestChk" Content="Auth tests"
+                                      Style="{StaticResource DarkCheckBox}"/>
+                            <CheckBox x:Name="IdorAnonChk" Content="IDOR anonymous check"
+                                      Style="{StaticResource DarkCheckBox}"/>
+                            <CheckBox x:Name="WafAdaptiveChk" Content="WAF adaptive pacing"
+                                      Style="{StaticResource DarkCheckBox}"/>
+                            <CheckBox x:Name="BizLogicChk" Content="Business logic tests"
+                                      Style="{StaticResource DarkCheckBox}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Scan mode" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="VAPT = full profile with a client-ready report. Domain scan = external reconnaissance only (subdomains, DNS, TLS, takeover). Both use the same form above."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,14"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="VAPT mode (full + PDF report)" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="VaptMode_Click"/>
+                            <Button Content="Domain scan (recon)" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="DomainMode_Click"/>
+                            <TextBlock x:Name="ModeLabel" Text="" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AccentHoverBrush}" Margin="10,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Integrations" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Nuclei templates, OWASP ZAP alerts, HAR seed traffic and a recorded login session. External-tool results are advisory and labelled as such."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <WrapPanel>
+                            <CheckBox x:Name="NucleiChk" Content="Run Nuclei"
+                                      Style="{StaticResource DarkCheckBox}"/>
+                        </WrapPanel>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Nuclei template paths (comma-separated)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="NucleiTemplatesBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Nuclei templates folder" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="NucleiDirBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Nuclei severities" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="NucleiSevBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. critical,high"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Nuclei tags" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="NucleiTagsBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. cve"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="HAR file path (seed traffic)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="HarFileBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. C:\captures\traffic.har"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="ZAP API URL" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="ZapUrlBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. http://127.0.0.1:8090 — ZAP must already be running"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="ZAP API key" Style="{StaticResource FieldLabel}"/>
+                                <PasswordBox x:Name="ZapKeyBox" Style="{StaticResource DarkPasswordBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Recorded login session" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="RecordedSessionBox" Style="{StaticResource DarkComboBox}"
+                                          IsEditable="True"
+                                          ToolTip="Record one under Settings. Values are never shown."/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Role" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="RecordedRoleBox" Style="{StaticResource DarkComboBox}"
+                                          Width="140" SelectedIndex="0">
+                                    <ComboBoxItem Content="primary"/>
+                                    <ComboBoxItem Content="second"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Client name (reports)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="ClientNameBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="How it works" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                                   Text="Enter a target URL, choose a scan profile, and press Start Scan. The engine runs inside the app. Findings appear on the Findings page, and completed scans are saved under Reports. Only scan targets you own or have permission to test."/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- PAGE: Findings -->
+            <StackPanel x:Name="FindingsPage" Visibility="Collapsed">
+                    <!-- Severity cards -->
+                    <UniformGrid Columns="5" Margin="0,0,0,20">
+                        <Border Style="{StaticResource Card}" Margin="0,0,7,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Critical}" FontSize="32"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource CritBrush}"/>
+                                <TextBlock Text="Critical" FontSize="13"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="7,0,7,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding High}" FontSize="32"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource HighBrush}"/>
+                                <TextBlock Text="High" FontSize="13"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="7,0,7,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Medium}" FontSize="32"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource MedBrush}"/>
+                                <TextBlock Text="Medium" FontSize="13"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="7,0,7,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Low}" FontSize="32"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource LowBrush}"/>
+                                <TextBlock Text="Low" FontSize="13"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="7,0,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Info}" FontSize="32"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource OkBrush}"/>
+                                <TextBlock Text="Info" FontSize="13"
+                                           Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <!-- Findings -->
+                    <Border x:Name="FindingsCard" Style="{StaticResource Card}"
+                            Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="Findings" FontSize="18"
+                                       FontWeight="SemiBold" Margin="0,0,0,14"/>
+                            <TextBox x:Name="FindingSearchBox"
+                                     Style="{StaticResource DarkTextBox}"
+                                     Padding="12,9" Margin="0,0,0,14"
+                                     ToolTip="Search findings by title, URL or severity"
+                                     TextChanged="FindingSearch_Changed"/>
+                            <DataGrid x:Name="FindingsGrid"
+                                      ItemsSource="{Binding Findings}"
+                                      AutoGenerateColumns="False" IsReadOnly="True"
+                                      Background="Transparent" BorderThickness="0"
+                                      Foreground="{StaticResource TextBrush}"
+                                      RowBackground="Transparent"
+                                      AlternatingRowBackground="#17171C"
+                                      GridLinesVisibility="Horizontal"
+                                      HorizontalGridLinesBrush="{StaticResource BorderBrush}"
+                                      HeadersVisibility="Column" MaxHeight="420">
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Foreground"
+                                                Value="{StaticResource MutedBrush}"/>
+                                        <Setter Property="Padding" Value="10"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTemplateColumn Header="Severity" Width="110">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{Binding SeverityBrush}"
+                                                        CornerRadius="10" Padding="10,4"
+                                                        HorizontalAlignment="Left">
+                                                    <TextBlock Text="{Binding Severity}"
+                                                               Foreground="White"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Finding" Width="2*"
+                                                        Binding="{Binding Title}"/>
+                                    <DataGridTextColumn Header="Target" Width="2*"
+                                                        Binding="{Binding Url}"/>
+                                    <DataGridTextColumn Header="Confidence" Width="110"
+                                                        Binding="{Binding Confidence}"/>
+                                    <DataGridTextColumn Header="Status" Width="90"
+                                                        Binding="{Binding Status}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Border x:Name="FindingDetailPanel" Visibility="Collapsed"
+                                    Background="{StaticResource InputBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="10"
+                                    Padding="16" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="DetailTitle" FontSize="17"
+                                                   FontWeight="Bold" TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Content="Copy"
+                                                Style="{StaticResource NavButton}"
+                                                Padding="14,7" Margin="10,0,0,0"
+                                                Click="CopyFinding_Click"/>
+                                        <Button Grid.Column="2" Content="Close"
+                                                Style="{StaticResource NavButton}"
+                                                Padding="14,7" Margin="8,0,0,0"
+                                                Click="CloseFinding_Click"/>
+                                    </Grid>
+                                    <TextBlock x:Name="DetailMeta" FontSize="13"
+                                               Margin="0,8,0,0" TextWrapping="Wrap"
+                                               Foreground="{StaticResource AccentHoverBrush}"/>
+                                    <ScrollViewer MaxHeight="340" Margin="0,10,0,0"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <TextBlock x:Name="FindingDetail" FontSize="13"
+                                                   TextWrapping="Wrap"
+                                                   FontFamily="Consolas"
+                                                   Foreground="{StaticResource TextBrush}"/>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button Content="Retest selected (Verify Fix)"
+                                        Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="RetestFinding_Click"/>
+                                <TextBlock x:Name="RetestStatus" VerticalAlignment="Center"
+                                           Margin="12,0,0,0" FontSize="13" TextWrapping="Wrap"
+                                           Foreground="{StaticResource AccentHoverBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+            </StackPanel>
+
+            <!-- PAGE: Reports -->
+            <StackPanel x:Name="ReportsPage" Visibility="Collapsed">
+                    <!-- Reports / history -->
+                    <Border x:Name="ReportsCard" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Reports — scan history (SQLite)" FontSize="18"
+                                       FontWeight="SemiBold" Margin="0,0,0,14"/>
+                            <WrapPanel Margin="0,0,0,14">
+                                <Button Content="Export HTML" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportHtml_Click"/>
+                                <Button Content="Export PDF" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportPdf_Click"/>
+                                <Button Content="Export DOCX" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportDocx_Click"/>
+                                <Button Content="Export Excel" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportXlsx_Click"/>
+                                <Button Content="Export HAR" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportHar_Click"
+                                        ToolTip="Finding requests only; credential headers redacted"/>
+                                <Button Content="Export JSON" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportJson_Click"/>
+                                <Button Content="Export CSV" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ExportCsv_Click"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,0,0,14">
+                                <Button Content="Load selected scan findings" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="LoadHistoryFindings_Click"/>
+                                <Button Content="Diff vs previous scan (same target)" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="DiffHistory_Click"/>
+                                <Button Content="Clear history" Style="{StaticResource NavButton}"
+                                        Padding="16,9" Click="ClearHistory_Click"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="DiffStatus" FontSize="13" Margin="0,0,0,14"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource AccentHoverBrush}"/>
+                            <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding History}"
+                                      AutoGenerateColumns="False" IsReadOnly="True"
+                                      Background="Transparent" BorderThickness="0"
+                                      Foreground="{StaticResource TextBrush}"
+                                      RowBackground="Transparent"
+                                      AlternatingRowBackground="#17171C"
+                                      GridLinesVisibility="Horizontal"
+                                      HorizontalGridLinesBrush="{StaticResource BorderBrush}"
+                                      HeadersVisibility="Column" MaxHeight="300">
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Foreground"
+                                                Value="{StaticResource MutedBrush}"/>
+                                        <Setter Property="Padding" Value="10"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="When (UTC)" Width="170"
+                                                        Binding="{Binding When}"/>
+                                    <DataGridTextColumn Header="Target" Width="2*"
+                                                        Binding="{Binding Target}"/>
+                                    <DataGridTextColumn Header="Profile" Width="90"
+                                                        Binding="{Binding Profile}"/>
+                                    <DataGridTextColumn Header="Crit" Width="55"
+                                                        Binding="{Binding Critical}"/>
+                                    <DataGridTextColumn Header="High" Width="55"
+                                                        Binding="{Binding High}"/>
+                                    <DataGridTextColumn Header="Med" Width="55"
+                                                        Binding="{Binding Medium}"/>
+                                    <DataGridTextColumn Header="Low" Width="55"
+                                                        Binding="{Binding Low}"/>
+                                    <DataGridTextColumn Header="Pages" Width="65"
+                                                        Binding="{Binding Pages}"/>
+                                    <DataGridTextColumn Header="Risk" Width="55"
+                                                        Binding="{Binding RiskScore}"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </Border>
+            </StackPanel>
+            <!-- PAGE: History — one section per domain; click a domain,
+                 then a scan, to see that scan's full result -->
+            <StackPanel x:Name="HistoryPage" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="300"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Domains -->
+                    <Border Grid.Column="0" Style="{StaticResource Card}"
+                            Margin="0,0,10,0" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="Domains" FontSize="18"
+                                       FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <TextBlock Text="Every scanned domain, newest first."
+                                       FontSize="12"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       Margin="0,0,0,14"/>
+                            <TextBlock x:Name="HistoryEmpty"
+                                       Text="No scans yet. Run a scan and its domain will appear here."
+                                       FontSize="13" TextWrapping="Wrap"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                            <ListBox x:Name="HistoryDomainList"
+                                     Background="Transparent" BorderThickness="0"
+                                     Foreground="{StaticResource TextBrush}"
+                                     SelectionChanged="HistoryDomain_Changed"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,0,0,8"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Bd"
+                                                            Background="{StaticResource InputBrush}"
+                                                            BorderBrush="{StaticResource BorderBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="10"
+                                                            Padding="14,12">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="BorderBrush"
+                                                                    Value="{StaticResource AccentHoverBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background"
+                                                                    Value="{StaticResource NavActiveBrush}"/>
+                                                            <Setter TargetName="Bd" Property="BorderBrush"
+                                                                    Value="{StaticResource AccentBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Host}"
+                                                       FontSize="15" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Summary}"
+                                                       FontSize="12" Margin="0,4,0,0"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Selected domain: its scans + full result -->
+                    <StackPanel Grid.Column="1">
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock x:Name="HistoryDomainTitle"
+                                           Text="Select a domain"
+                                           FontSize="20" FontWeight="SemiBold"/>
+                                <TextBlock Text="Scans of this domain — click one for its dashboard and full result below."
+                                           FontSize="12"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           Margin="0,4,0,14"/>
+                                <ListBox x:Name="HistoryScanList"
+                                         Background="Transparent" BorderThickness="0"
+                                         Foreground="{StaticResource TextBrush}"
+                                         SelectionChanged="HistoryScan_Changed"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="Margin" Value="0,0,0,8"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Bd"
+                                                                Background="{StaticResource InputBrush}"
+                                                                BorderBrush="{StaticResource BorderBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="10"
+                                                                Padding="14,11">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="BorderBrush"
+                                                                        Value="{StaticResource AccentHoverBrush}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background"
+                                                                        Value="{StaticResource NavActiveBrush}"/>
+                                                                <Setter TargetName="Bd" Property="BorderBrush"
+                                                                        Value="{StaticResource AccentBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding WhenLine}"
+                                                               FontSize="14" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding DetailLine}"
+                                                               FontSize="12" Margin="0,3,0,0"
+                                                               Foreground="{StaticResource MutedBrush}"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding CountsLine}"
+                                                           FontSize="12" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource AccentHoverBrush}"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+
+                    </StackPanel>
+                </Grid>
+
+                <!-- Clicked domain/scan dashboard: exact same layout
+                     as the Dashboard page, filled with that domain's
+                     latest scan (domain click) or the clicked scan. -->
+                <TextBlock x:Name="HistoryDashboardTitle"
+                           Text="Domain dashboard" FontSize="20"
+                           FontWeight="SemiBold" Margin="0,22,0,4"/>
+                <TextBlock x:Name="HistoryDashboardSubtitle"
+                           Text="Click a domain to see its dashboard. Click a scan to see that scan's dashboard and full result below."
+                           FontSize="12" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" Margin="0,0,0,14"/>
+                <local:DashboardView x:Name="HistoryDashboardView"
+                                     DataContext="{Binding HistoryDashboard}"
+                                     Margin="0,0,0,16"/>
+                <Border x:Name="HistoryResultCard" Style="{StaticResource Card}"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="HistoryResultTitle"
+                                   Text="Scan result" FontSize="18"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock x:Name="HistoryResultMeta" FontSize="13"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,14"/>
+                        <UniformGrid Columns="5" Margin="0,0,0,16">
+                            <Border Background="{StaticResource InputBrush}"
+                                    CornerRadius="10" Padding="14,12" Margin="0,0,6,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="HistCrit" Text="0" FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource CritBrush}"/>
+                                    <TextBlock Text="Critical" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource InputBrush}"
+                                    CornerRadius="10" Padding="14,12" Margin="6,0,6,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="HistHigh" Text="0" FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource HighBrush}"/>
+                                    <TextBlock Text="High" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource InputBrush}"
+                                    CornerRadius="10" Padding="14,12" Margin="6,0,6,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="HistMed" Text="0" FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource MedBrush}"/>
+                                    <TextBlock Text="Medium" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource InputBrush}"
+                                    CornerRadius="10" Padding="14,12" Margin="6,0,6,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="HistLow" Text="0" FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource LowBrush}"/>
+                                    <TextBlock Text="Low" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource InputBrush}"
+                                    CornerRadius="10" Padding="14,12" Margin="6,0,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="HistInfo" Text="0" FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource OkBrush}"/>
+                                    <TextBlock Text="Info" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+                        <TextBlock x:Name="HistoryFindingsEmpty"
+                                   Text="No saved findings for this scan (older scans kept counts only)."
+                                   FontSize="13" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,0,0,12"/>
+                        <DataGrid x:Name="HistoryFindingsGrid"
+                                  AutoGenerateColumns="False" IsReadOnly="True"
+                                  Background="Transparent" BorderThickness="0"
+                                  Foreground="{StaticResource TextBrush}"
+                                  RowBackground="Transparent"
+                                  AlternatingRowBackground="#17171C"
+                                  GridLinesVisibility="Horizontal"
+                                  HorizontalGridLinesBrush="{StaticResource BorderBrush}"
+                                  HeadersVisibility="Column" MaxHeight="380">
+                            <DataGrid.ColumnHeaderStyle>
+                                <Style TargetType="DataGridColumnHeader">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground"
+                                            Value="{StaticResource MutedBrush}"/>
+                                    <Setter Property="Padding" Value="10"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Style>
+                            </DataGrid.ColumnHeaderStyle>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Severity" Width="110">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding SeverityBrush}"
+                                                    CornerRadius="10" Padding="10,4"
+                                                    HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding Severity}"
+                                                           Foreground="White"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Finding" Width="2*"
+                                                    Binding="{Binding Title}"/>
+                                <DataGridTextColumn Header="Target" Width="2*"
+                                                    Binding="{Binding Url}"/>
+                                <DataGridTextColumn Header="Confidence" Width="110"
+                                                    Binding="{Binding Confidence}"/>
+                                <DataGridTextColumn Header="Status" Width="90"
+                                                    Binding="{Binding Status}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Export this scan's report"
+                                   FontSize="14" FontWeight="SemiBold"
+                                   Margin="0,18,0,10"/>
+                        <WrapPanel>
+                            <Button Content="Export HTML" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportHtml_Click"/>
+                            <Button Content="Export PDF" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportPdf_Click"/>
+                            <Button Content="Export DOCX" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportDocx_Click"/>
+                            <Button Content="Export Excel" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportXlsx_Click"/>
+                            <Button Content="Export HAR" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportHar_Click"/>
+                            <Button Content="Export JSON" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportJson_Click"/>
+                            <Button Content="Export CSV" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="ExportCsv_Click"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- PAGE: Tools -->
+            <StackPanel x:Name="ToolsPage" Visibility="Collapsed">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Repeater" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Send one request by hand and read the response. Only targets you own or have permission to test."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="RepeatMethodBox" Grid.Column="0"
+                                      Style="{StaticResource DarkComboBox}" Width="110"
+                                      SelectedIndex="0">
+                                <ComboBoxItem Content="GET"/>
+                                <ComboBoxItem Content="POST"/>
+                                <ComboBoxItem Content="PUT"/>
+                                <ComboBoxItem Content="DELETE"/>
+                                <ComboBoxItem Content="HEAD"/>
+                                <ComboBoxItem Content="OPTIONS"/>
+                            </ComboBox>
+                            <TextBox x:Name="RepeatUrlBox" Grid.Column="1"
+                                     Style="{StaticResource DarkTextBox}" Margin="10,0,0,0"
+                                     Text="http://testaspnet.vulnweb.com/"/>
+                            <Button Grid.Column="2" Content="Send" Margin="10,0,0,0"
+                                    Style="{StaticResource AccentButton}" Padding="26,12"
+                                    Click="RepeatSend_Click"/>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Headers (one per line: Name: value)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RepeatHeadersBox" Style="{StaticResource DarkTextBox}"
+                                         Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Body" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RepeatBodyBox" Style="{StaticResource DarkTextBox}"
+                                         Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="RepeatStatus" FontSize="13" Margin="0,14,0,8"
+                                   Foreground="{StaticResource AccentHoverBrush}"/>
+                        <TextBox x:Name="RepeatResponseBox" Style="{StaticResource DarkTextBox}"
+                                 Height="220" IsReadOnly="True" AcceptsReturn="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas" FontSize="12"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="403 Access-Control Tester" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Checks whether a 403 response can be bypassed, with control requests so a bypass is only claimed when it is proven. Authorized targets only."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <TextBlock Text="Target URLs (one per line)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="A403UrlsBox" Style="{StaticResource DarkTextBox}"
+                                 Height="64" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"/>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                <TextBlock Text="Mode" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="A403ModeBox" Style="{StaticResource DarkComboBox}"
+                                          Width="150" SelectedIndex="0">
+                                    <ComboBoxItem Content="diagnostics"/>
+                                    <ComboBoxItem Content="validation"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,14,0">
+                                <TextBlock Text="Session cookie (optional)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="A403CookieBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <CheckBox x:Name="A403AuthChk" Grid.Column="2"
+                                      Content="I am authorized to test these targets"
+                                      Style="{StaticResource DarkCheckBox}"
+                                      VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button x:Name="A403RunButton" Content="▶ Run 403 tester"
+                                    Style="{StaticResource AccentButton}" Padding="26,12"
+                                    Click="A403Run_Click"/>
+                            <TextBlock x:Name="A403Status" VerticalAlignment="Center"
+                                       Margin="14,0,0,0" FontSize="13"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                        </StackPanel>
+                        <TextBox x:Name="A403ResultBox" Style="{StaticResource DarkTextBox}"
+                                 Height="200" IsReadOnly="True" AcceptsReturn="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas" FontSize="12" Margin="0,14,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Nuclei" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Nuclei runs inside a scan when 'Run Nuclei' is ticked on the New Scan page. Template updates happen only when you press the button."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,14"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Check Nuclei" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="NucleiStatus_Click"/>
+                            <Button Content="Update templates" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="NucleiUpdate_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="NucleiStatus" FontSize="13" Margin="0,12,0,0"
+                                   TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- PAGE: Settings -->
+            <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Defaults" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Saved on this machine only. Passwords and API tokens are never saved."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Company name (reports)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="SetCompanyBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Default client name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="SetClientBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Default proxy" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="SetProxyBox" Width="220" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. http://127.0.0.1:8080"/>
+                            </StackPanel>
+                        </Grid>
+                        <Button Content="Save defaults" Style="{StaticResource AccentButton}"
+                                Padding="26,12" Margin="0,16,0,0" HorizontalAlignment="Left"
+                                Click="SaveSettings_Click"/>
+                        <TextBlock x:Name="SettingsStatus" FontSize="13" Margin="0,12,0,0"
+                                   Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Login recorder" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Record a login once in Chromium, reuse the session for scans. Only the session is stored; passwords are stripped and session values are never shown."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Session name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RecNameBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. main-account"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Login URL" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RecLoginUrlBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Username field selector" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RecUserSelBox" Style="{StaticResource DarkTextBox}" Text="input[name=username]"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Username" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RecUserBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Password field selector" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RecPassSelBox" Style="{StaticResource DarkTextBox}" Text="input[type=password]"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Password (never saved)" Style="{StaticResource FieldLabel}"/>
+                                <PasswordBox x:Name="RecPassBox" Style="{StaticResource DarkPasswordBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Submit button selector" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RecSubmitSelBox" Style="{StaticResource DarkTextBox}" Text="button[type=submit]"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button Content="▶ Record in browser" Style="{StaticResource AccentButton}"
+                                    Padding="26,12" Click="RecordLogin_Click"/>
+                            <Button Content="Refresh sessions" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Margin="10,0,0,0" Click="RefreshSessions_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="RecStatus" FontSize="13" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                        <ListBox x:Name="SessionList" Margin="0,12,0,0" MaxHeight="140"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{StaticResource TextBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Check selected" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="CheckSession_Click"/>
+                            <Button Content="Delete selected" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="DeleteSession_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Ticketing — Jira / GitHub" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Send the current scan's findings as issues. Tokens are used for this send only and are never saved or logged."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Jira base URL" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="JiraUrlBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="https://your-domain.atlassian.net"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="Jira email" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="JiraEmailBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Jira project key" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="JiraProjectBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="e.g. SEC"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Jira API token" Style="{StaticResource FieldLabel}"/>
+                                <PasswordBox x:Name="JiraTokenBox" Style="{StaticResource DarkPasswordBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="GitHub repo (owner/name)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="GithubRepoBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="GitHub token" Style="{StaticResource FieldLabel}"/>
+                                <PasswordBox x:Name="GithubTokenBox" Style="{StaticResource DarkPasswordBox}"/>
+                            </StackPanel>
+                            <CheckBox x:Name="TicketSummaryChk" Grid.Column="1"
+                                      Content="One summary issue"
+                                      Style="{StaticResource DarkCheckBox}"
+                                      VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button Content="Send findings to Jira" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="TicketJira_Click"/>
+                            <Button Content="Send findings to GitHub" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="TicketGithub_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="TicketStatus" FontSize="13" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="Custom checks" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="Your own proof-based checks, no code writing. Enabled checks run inside every scan; unproven means no finding."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Check name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CcNameBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,7,0">
+                                <TextBlock Text="URL parameter" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CcParamBox" Style="{StaticResource DarkTextBox}" Text="q"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Margin="7,0,0,0">
+                                <TextBlock Text="Severity" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="CcSeverityBox" Style="{StaticResource DarkComboBox}"
+                                          Width="130" SelectedIndex="2">
+                                    <ComboBoxItem Content="Critical"/>
+                                    <ComboBoxItem Content="High"/>
+                                    <ComboBoxItem Content="Medium"/>
+                                    <ComboBoxItem Content="Low"/>
+                                    <ComboBoxItem Content="Info"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Payload (reflection proof)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CcPayloadBox" Style="{StaticResource DarkTextBox}"
+                                         ToolTip="Finding only if this appears in the proof response and not in the control"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Test URL" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="CcTestUrlBox" Width="280" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button Content="Save check" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="CcSave_Click"/>
+                            <Button Content="Refresh list" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="CcRefresh_Click"/>
+                            <Button Content="Test selected" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="CcTest_Click"/>
+                            <Button Content="Delete selected" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="CcDelete_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CcStatus" FontSize="13" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                        <ListBox x:Name="CcList" Margin="0,12,0,0" MaxHeight="140"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{StaticResource TextBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Detection rules" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="JSON match rules that run against every crawled response. Your rules are stored on this machine and merged with the bundled examples."
+                                   FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,6,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Rule name" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RuleNameBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="Severity" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="RuleSeverityBox" Style="{StaticResource DarkComboBox}"
+                                          Width="130" SelectedIndex="2">
+                                    <ComboBoxItem Content="Critical"/>
+                                    <ComboBoxItem Content="High"/>
+                                    <ComboBoxItem Content="Medium"/>
+                                    <ComboBoxItem Content="Low"/>
+                                    <ComboBoxItem Content="Info"/>
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                                <TextBlock Text="Body regex" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RuleBodyBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="7,0,0,0">
+                                <TextBlock Text="URL regex (optional)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="RuleUrlBox" Style="{StaticResource DarkTextBox}"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Margin="0,14,0,0">
+                            <TextBlock Text="Detail" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="RuleDetailBox" Style="{StaticResource DarkTextBox}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <Button Content="Save rule" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="RuleSave_Click"/>
+                            <Button Content="Refresh list" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="RuleRefresh_Click"/>
+                            <Button Content="Delete selected (yours)" Style="{StaticResource NavButton}"
+                                    Padding="16,9" Click="RuleDelete_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="RuleStatus" FontSize="13" Margin="0,12,0,0"
+                                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+                        <ListBox x:Name="RuleList" Margin="0,12,0,0" MaxHeight="160"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{StaticResource TextBrush}"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

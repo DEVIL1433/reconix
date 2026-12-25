@@ -51,7 +51,7 @@ done with it? How do I fix it?*
 The engine is benchmarked on its built-in test range at **100% detection
 recall with 0 false positives**.
 
-## Two ways to run it
+## Three ways to run it
 
 ### 🖥️ Desktop / server (the engine)
 
@@ -80,12 +80,34 @@ A different size means a corrupted download — fetch it again.
   <img src="img/app-scan.png" alt="Reconix Android — scanner" width="300">
 </p>
 
+### 🪟 Windows (native desktop app)
+
+Actual native Windows app (C# · WPF · .NET 8, native XAML UI) — **no
+browser, no localhost, no network port**. The Python engine runs inside
+the app as a child process over a stdin/stdout JSON pipe. Dashboard with
+ring severity cards, per-domain History (click a domain or a scan to see
+its full dashboard and result), live scan log with pause/resume, finding
+detail panel, all Android-parity features (login/auth, exports
+HTML/PDF/DOCX/Excel/HAR/JSON/CSV, retest, scan diff, repeater, 403
+tester, Nuclei/ZAP, settings).
+
+**Download `Reconix-Setup.exe` from [Releases](../../releases)** —
+self-contained (.NET runtime + embedded Python + engine inside), nothing
+else to install. The setup is unsigned, so Windows SmartScreen warns on
+first run (More info -> Run anyway). Source and build instructions:
+[`windows/`](windows/README.md).
+
+<p align="center">
+  <img src="windows/screenshots/history-domain-dashboard.png" alt="Reconix Windows — History domain dashboard" width="720">
+</p>
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `engine/` | The scanner: `app.py` (web UI + API), `wscan/` (check engine), `rules/`, `tests/`, CLI in `webscan.py` |
 | `android/` | The Android app (Kotlin-free: Java + Chaquopy) that packages the engine into the standalone APK |
+| `windows/` | The native Windows desktop app (C# WPF + engine bridge + installer) |
 | `img/` | Branding and screenshots |
 | `RELEASE_NOTES_v1.5.md` | Notes for the current release |
 | `RELEASE_NOTES_v1.4.md` | Notes for the previous release |

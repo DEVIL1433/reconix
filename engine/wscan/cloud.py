@@ -30,6 +30,7 @@ redirects, so a redirect to a sign-in page cannot be mistaken for
 a public read).
 """
 
+import ipaddress
 import re
 import urllib.parse
 
@@ -98,7 +99,21 @@ def candidate_bucket_names(domain, extra=None):
     nothing is probed here."""
     host = (domain or "").strip().rstrip(".").lower()
     host = host[4:] if host.startswith("www.") else host
-    parts = host.split(".")
+    # An IP / localhost target has no registrable domain label to derive
+    # bucket names from. Deriving anyway (127.0.0.1 -> "0", "0-media",
+    # ...) probes STRANGERS' buckets and attributes any public one to
+    # the target — a guaranteed false positive (seen live: a localhost
+    # scan reported 0-media / 0-public S3 buckets as High findings).
+    # Explicit `extra` names below are the caller's own, so they stay.
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        is_ip = True
+    except ValueError:
+        is_ip = False
+    if is_ip or host in ("localhost", "") or "." not in host:
+        parts = []
+    else:
+        parts = host.split(".")
     labels = []
     if len(parts) >= 2:
         labels.append(parts[-2])                    # registrable label
@@ -108,6 +123,8 @@ def candidate_bucket_names(domain, extra=None):
         labels.append(parts[0])
     out = set()
     for label in labels:
+        if len(label) < 3 or label.isdigit():
+            continue  # too generic to attribute to this target
         for suffix in _BUCKET_SUFFIXES:
             name = label + suffix
             if 3 <= len(name) <= 63 and re.fullmatch(r"[a-z0-9][a-z0-9.\-]*",
@@ -157,9 +174,11 @@ def _sensitive_file(url):
     return any(rx.search(path) for rx in _SENSITIVE_FILE_RES)
 
 
-def _add(ctx, severity, title, url, detail, proof, resp, param):
+def _add(ctx, severity, title, url, detail, proof, resp, param,
+         confidence="Confirmed"):
     return ctx.findings.add(severity, title, url, detail, proof=proof,
                             param=param, resp=resp, cwe="CWE-200",
+                            confidence=confidence,
                             dedupe_key=("cloud", title, url))
 
 
@@ -185,7 +204,8 @@ def check_cloud_buckets(ctx, bucket_names, fetcher=None):
                          f"audit what was exposed.",
                          proof=f"GET {url} -> 200, listing marker present: "
                                f"{excerpt}",
-                         resp=resp, param=name)
+                         resp=resp, param=name,
+                         confidence="Needs manual confirmation")
                 if f is not None:
                     added.append(f)
                 break  # one proof per bucket is enough
@@ -211,7 +231,8 @@ def check_azure_containers(ctx, accounts, containers=None, fetcher=None):
                          f"what was exposed.",
                          proof=f"GET {url} -> 200, EnumerationResults "
                                f"present: {body[:300].replace(chr(10), ' ')}",
-                         resp=resp, param=f"{account}/{container}")
+                         resp=resp, param=f"{account}/{container}",
+                         confidence="Needs manual confirmation")
                 if f is not None:
                     added.append(f)
     return added

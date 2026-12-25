@@ -202,7 +202,15 @@ def deser_url(ctx, url):
             r = client.fetch(with_param(url, name, payload))
             if not r.status or not r.body:
                 continue
-            if DESER_MARKER in r.body and DESER_MARKER not in ctrl_body:
+            # The PHP probe carries the marker in PLAINTEXT: a page
+            # that merely reflects the parameter returns the marker
+            # (and the serialized syntax around it) without any
+            # deserializer. That was a Critical FP on reflecting
+            # params (/file, /render, /echo on the test target).
+            _reflected = payload in r.body or "O:8:" in r.body \
+                or "s:12:" in r.body
+            if DESER_MARKER in r.body and DESER_MARKER not in ctrl_body \
+                    and not _reflected:
                 F.add("Critical", "Insecure Deserialization", url,
                       f"Parameter '{name}' feeds a {kind} into a "
                       f"deserializer and the crafted object's marker "

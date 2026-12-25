@@ -5,12 +5,14 @@ import re
 import urllib.parse
 from html.parser import HTMLParser
 
+from .jssecrets import _PLACEHOLDERS, is_plausible_secret, mask_secret
+
 SECRET_PATTERNS = [
     (r"AKIA[0-9A-Z]{16}", "AWS access key ID", "High"),
     (r"(?<![A-Za-z0-9])AIza[0-9A-Za-z\-_]{35}", "Google API key", "Medium"),
     (r"xox[baprs]-[0-9A-Za-z-]{10,}", "Slack token", "High"),
     (r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", "Private key", "Critical"),
-    (r"(?i)(?:api[_-]?key|secret|passwd|password)\s*[:=]\s*['\"][A-Za-z0-9_\-./+]{12,}['\"]",
+    (r"(?i)(?:api[_-]?key|secret|passwd|password)\s*[:=]\s*['\"]([A-Za-z0-9_\-./+]{12,})['\"]",
      "Hardcoded credential in page/JS", "Medium"),
     (r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
      "JWT exposed in page/JS", "Low"),
@@ -82,12 +84,30 @@ def secrets_scan(ctx, pages, js_urls):
     for url, body in blobs:
         for pat, name, sev in SECRET_PATTERNS:
             m = re.search(pat, body)
-            if m:
-                F.add(sev, f"Sensitive Data Exposure: {name}", url,
-                      f"Pattern for {name} found in a publicly served response. "
-                      f"Rotate the credential if it is real.",
-                      proof=m.group(0)[:80] + "…",
-                      dedupe_key=("secret", name, url), cwe="CWE-798")
+            if not m:
+                continue
+            # The captured value when the pattern has one (hardcoded
+            # credential), else the whole match. Example/placeholder
+            # values are documentation, not leaks: the canonical AWS
+            # docs key AKIAIOSFODNN7EXAMPLE was reported High, and the
+            # same line again as a Medium hardcoded credential.
+            value = m.group(1) if m.groups() else m.group(0)
+            if any(ph in value.lower() for ph in _PLACEHOLDERS):
+                continue
+            if name == "Hardcoded credential in page/JS":
+                if not is_plausible_secret(value, require_entropy=False):
+                    continue
+                # One secret, one finding: a value that already matches
+                # a specific family above is reported under that family.
+                if any(re.fullmatch(p2, value)
+                       for p2, _n2, _s2 in SECRET_PATTERNS
+                       if _n2 != name):
+                    continue
+            F.add(sev, f"Sensitive Data Exposure: {name}", url,
+                  f"Pattern for {name} found in a publicly served response. "
+                  f"Rotate the credential if it is real.",
+                  proof=mask_secret(value) + "…",
+                  dedupe_key=("secret", name, url), cwe="CWE-798")
     return sorted(js_eps)
 
 

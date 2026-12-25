@@ -1,0 +1,358 @@
+<UserControl x:Class="Reconix.Desktop.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Exact dashboard layout Devil picked 2026-12-26. Reused for
+         the main Dashboard page and, with that domain/scan's data,
+         under History when a domain or scan is clicked. -->
+<Border Background="#020617" CornerRadius="16" Padding="16">
+    <StackPanel>
+        <!-- 4 ring severity cards -->
+        <UniformGrid Columns="4">
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,14" Margin="0,0,7,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <Grid Width="100" Height="100">
+                        <Ellipse Width="92" Height="92"
+                                 Stroke="#1E293B" StrokeThickness="12"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"/>
+                        <Path Data="{Binding CritArc}" Stroke="#DC2626"
+                              StrokeThickness="12"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"/>
+                        <TextBlock Text="{Binding DashCritical}"
+                                   FontSize="30" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="Critical Severity Vulnerabilities"
+                               FontSize="13" Foreground="#94A3B8"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,14" Margin="7,0,7,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <Grid Width="100" Height="100">
+                        <Ellipse Width="92" Height="92"
+                                 Stroke="#1E293B" StrokeThickness="12"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"/>
+                        <Path Data="{Binding HighArc}" Stroke="#EA580C"
+                              StrokeThickness="12"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"/>
+                        <TextBlock Text="{Binding DashHigh}"
+                                   FontSize="30" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="High Severity Vulnerabilities"
+                               FontSize="13" Foreground="#94A3B8"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,14" Margin="7,0,7,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <Grid Width="100" Height="100">
+                        <Ellipse Width="92" Height="92"
+                                 Stroke="#1E293B" StrokeThickness="12"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"/>
+                        <Path Data="{Binding MedArc}" Stroke="#F97316"
+                              StrokeThickness="12"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"/>
+                        <TextBlock Text="{Binding DashMedium}"
+                                   FontSize="30" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="Medium Severity Vulnerabilities"
+                               FontSize="13" Foreground="#94A3B8"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,14" Margin="7,0,0,0">
+                <StackPanel HorizontalAlignment="Center">
+                    <Grid Width="100" Height="100">
+                        <Ellipse Width="92" Height="92"
+                                 Stroke="#1E293B" StrokeThickness="12"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"/>
+                        <Path Data="{Binding LowArc}" Stroke="#E59E0B"
+                              StrokeThickness="12"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"/>
+                        <TextBlock Text="{Binding DashLow}"
+                                   FontSize="30" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock Text="Low Severity Vulnerabilities"
+                               FontSize="13" Foreground="#94A3B8"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- 5 stat cards -->
+        <UniformGrid Columns="5" Margin="0,14,0,0">
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,12" Margin="0,0,6,0">
+                <StackPanel>
+                    <TextBlock Text="Scans Running" FontSize="13"
+                               Foreground="#CBD5E1"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding ScansRunning}"
+                               FontSize="26" FontWeight="SemiBold"
+                               Foreground="#3B82F6"
+                               HorizontalAlignment="Center"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,12" Margin="6,0,6,0">
+                <StackPanel>
+                    <TextBlock Text="Scans Waiting" FontSize="13"
+                               Foreground="#CBD5E1"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding ScansWaiting}"
+                               FontSize="26" FontWeight="SemiBold"
+                               Foreground="#3B82F6"
+                               HorizontalAlignment="Center"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,12" Margin="6,0,6,0">
+                <StackPanel>
+                    <TextBlock Text="Total Scans Conducted" FontSize="13"
+                               Foreground="#CBD5E1"
+                               HorizontalAlignment="Center"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="{Binding TotalScansConducted}"
+                               FontSize="26" FontWeight="SemiBold"
+                               Foreground="#3B82F6"
+                               HorizontalAlignment="Center"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,12" Margin="6,0,6,0">
+                <StackPanel>
+                    <TextBlock Text="Open Vulnerabilities" FontSize="13"
+                               Foreground="#CBD5E1"
+                               HorizontalAlignment="Center"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="{Binding OpenVulnerabilities}"
+                               FontSize="26" FontWeight="SemiBold"
+                               Foreground="#3B82F6"
+                               HorizontalAlignment="Center"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#0A1120" BorderBrush="#1C2942"
+                    BorderThickness="1" CornerRadius="14"
+                    Padding="12,12" Margin="6,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="Total Targets" FontSize="13"
+                               Foreground="#CBD5E1"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding TotalTargets}"
+                               FontSize="26" FontWeight="SemiBold"
+                               Foreground="#3B82F6"
+                               HorizontalAlignment="Center"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- Target Information + Top Vulnerabilities -->
+        <Grid Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.55*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#0A1120"
+                    BorderBrush="#1C2942" BorderThickness="1"
+                    CornerRadius="14" Padding="20,16"
+                    Margin="0,0,7,0">
+                <StackPanel>
+                    <TextBlock Text="Target Information"
+                               FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Text="Open findings per target"
+                               FontSize="12" Foreground="#94A3B8"
+                               Margin="0,4,0,16"/>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="52"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Target" FontSize="12"
+                                   Foreground="#94A3B8"/>
+                        <TextBlock Grid.Column="1" Text="Crit"
+                                   FontSize="12" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Text="High"
+                                   FontSize="12" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="Med"
+                                   FontSize="12" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="Low"
+                                   FontSize="12" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="Total"
+                                   FontSize="12" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"/>
+                    </Grid>
+                    <Border BorderBrush="#1C2942" BorderThickness="0,1,0,0"
+                            Margin="0,0,0,6"/>
+                    <TextBlock Visibility="{Binding TargetsEmptyVisibility}"
+                               Text="No target data for this view yet."
+                               FontSize="13" Foreground="#94A3B8"
+                               TextWrapping="Wrap" Margin="0,8,0,4"/>
+                    <ItemsControl ItemsSource="{Binding DashTargets}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="52"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Target}"
+                                               FontSize="13"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <Border Grid.Column="1"
+                                            Background="{Binding CriticalBrush}"
+                                            CornerRadius="7" Width="30"
+                                            Padding="0,3"
+                                            HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding Critical}"
+                                                   Foreground="White"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <Border Grid.Column="2"
+                                            Background="{Binding HighBrush}"
+                                            CornerRadius="7" Width="30"
+                                            Padding="0,3"
+                                            HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding High}"
+                                                   Foreground="White"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <Border Grid.Column="3"
+                                            Background="{Binding MediumBrush}"
+                                            CornerRadius="7" Width="30"
+                                            Padding="0,3"
+                                            HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding Medium}"
+                                                   Foreground="White"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <Border Grid.Column="4"
+                                            Background="{Binding LowBrush}"
+                                            CornerRadius="7" Width="30"
+                                            Padding="0,3"
+                                            HorizontalAlignment="Center">
+                                        <TextBlock Text="{Binding Low}"
+                                                   Foreground="White"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"
+                                                   HorizontalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="5"
+                                               Text="{Binding Total}"
+                                               FontSize="13"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Background="#0A1120"
+                    BorderBrush="#1C2942" BorderThickness="1"
+                    CornerRadius="14" Padding="20,16"
+                    Margin="7,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="Top Vulnerabilities"
+                               FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock Text="Most common proven bugs"
+                               FontSize="12" Foreground="#94A3B8"
+                               Margin="0,4,0,16"/>
+                    <TextBlock Visibility="{Binding TopVulnsEmptyVisibility}"
+                               Text="No proven findings yet."
+                               FontSize="13" Foreground="#94A3B8"
+                               TextWrapping="Wrap" Margin="0,8,0,4"/>
+                    <ItemsControl ItemsSource="{Binding TopVulns}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Background="{Binding SeverityBrush}"
+                                            CornerRadius="7" Padding="10,4"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Severity}"
+                                                   Foreground="White"
+                                                   FontSize="12"
+                                                   FontWeight="Bold"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding Title}"
+                                               FontSize="13"
+                                               Margin="12,0,10,0"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding Count}"
+                                               FontSize="13" FontWeight="Bold"
+                                               Foreground="#3B82F6"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </StackPanel>
+</Border>
+</UserControl>

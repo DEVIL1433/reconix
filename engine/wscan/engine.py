@@ -130,6 +130,10 @@ def _verify_findings(ctx, items):
         if reason:
             f["fp_suspect"] = True
             f["fp_reason"] = reason
+            # Proof that does not reproduce is not "Confirmed": keep
+            # the finding visible, but as a lead for manual retest.
+            if f.get("confidence") == "Confirmed":
+                f["confidence"] = "Tentative (replay did not reproduce)"
 
 
 def run_scan(target, opts=None, on_event=None):

@@ -48,9 +48,18 @@ EXPECTED = [
     "403 Forbidden Bypass",
 ]
 
+# Every class that has ever false-positived on the bait server belongs
+# here — cloud buckets / CMS files / restricted-page / deserialization
+# / secrets all fired on bait while this list still scored 100%.
 FP_CLASSES = ["Sensitive File Exposed", "Discovered Content",
               "SQL Injection", "Cross-Site Scripting (reflected)",
-              "Directory Listing", "403 Forbidden Bypass"]
+              "Directory Listing", "403 Forbidden Bypass",
+              "Publicly Accessible Cloud", "CMS Information",
+              "CMS Configuration", "Restricted Page",
+              "Insecure Deserialization", "Sensitive Data Exposure",
+              "Server-Side Request Forgery", "Remote File Inclusion",
+              "OS Command Injection", "Template Injection",
+              "Local File Inclusion", "Default Credentials"]
 
 SOFT404 = ("<html><head><title>404 Not Found</title></head><body>"
            "<h1>Oops! Page not found</h1><p>The page you requested does "

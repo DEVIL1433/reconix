@@ -2163,6 +2163,7 @@ label{font-size:14px}
 #view-dashboard .grid2{display:none}
 #view-scanner #target{flex:1 1 100%;font-size:16px;padding:13px}
 #view-scanner #profile,#view-scanner #project,#view-scanner #newProject{display:none}
+#view-scanner label:has(>#profile),#view-scanner label:has(>#project),#view-scanner label:has(>#newProject){display:none}
 #view-scanner .card>div.muted{display:none}
 #view-scanner .rxLimitsEdit{display:none}
 #view-scanner .rxLimitsEdit.open{display:flex}

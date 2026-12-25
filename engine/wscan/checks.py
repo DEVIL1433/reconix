@@ -101,10 +101,58 @@ def _sql_error_in(body):
     return ""
 
 
+def _sql_error_context(body):
+    """Error match + surrounding text. Baseline comparison must use
+    this, not the bare pattern: a numeric field errors on a clean
+    baseline too ("no such column: test") with the same pattern text
+    as the injection error ("unrecognized token") — pattern equality
+    suppressed a real SQLi on /admin/users. Same context = same
+    pre-existing error; different context = probe caused a new one."""
+    for r in SQL_ERROR_RES:
+        m = r.search(body or "")
+        if m:
+            lo = max(0, m.start() - 40)
+            return re.sub(r"\s+", " ",
+                          (body or "")[lo:m.end() + 80]).strip().lower()
+    return ""
+
+
 def _similar(a, b):
     if not a or not b:
         return 0.0
     return difflib.SequenceMatcher(None, a[:8000], b[:8000]).ratio()
+
+
+def _is_html_resp(r):
+    """Reflected markup only executes when the browser parses the
+    response as HTML. A JSON / text/plain / XML echo of the payload is
+    data, not XSS — flagging it was a classic scanner false positive."""
+    ct = (r.header("content-type") if r else "") or ""
+    ct = ct.split(";")[0].strip().lower()
+    return ct in ("", "text/html", "application/xhtml+xml")
+
+
+_INERT_SPANS = [re.compile(pat, re.I | re.S) for pat in (
+    r"<!--.*?-->", r"<textarea\b.*?</textarea\s*>",
+    r"<title\b.*?</title\s*>", r"<script\b.*?</script\s*>",
+    r"<style\b.*?</style\s*>", r"<noscript\b.*?</noscript\s*>")]
+
+
+def _payload_executes(body, payload):
+    """True when the payload survives OUTSIDE inert contexts (HTML
+    comment, textarea, title, script/style text) where the browser
+    would never parse it as markup."""
+    if not body or payload not in body:
+        return False
+    stripped = body
+    for rx in _INERT_SPANS:
+        # A payload that IS a <script> tag executes when reflected as
+        # markup — don't strip the very element it creates. It still
+        # must survive outside comment/textarea/title contexts.
+        if "<script" in payload.lower() and "script" in rx.pattern:
+            continue
+        stripped = rx.sub("", stripped)
+    return payload in stripped
 
 
 # ------------------------------------------------------------------ SQLi
@@ -112,13 +160,19 @@ def _similar(a, b):
 def sqli_url(ctx, url):
     client, F = ctx.client, ctx.findings
     for name, orig in params_of(url):
+        # Negative control first: a page that ALREADY prints a DB error
+        # (error page, docs, a broken widget) must not turn every quote
+        # probe into a High SQLi. UNION/boolean/time below still run.
+        _base_resp = client.fetch(url)
+        _base_err = _sql_error_context(_base_resp.body)
         # 1) error-based (also fingerprints the DBMS for later stages)
         hit = None
         dbms = ""
         for probe in ("'", '"', "')", "'-- -", "1'"):
             r = client.fetch(with_param(url, name, orig + probe))
             err = _sql_error_in(r.body)
-            if r.status and err:
+            if r.status and err and \
+                    _sql_error_context(r.body) != _base_err:
                 hit = (r, err)
                 dbms = _dbms_of(r.body)
                 break
@@ -141,7 +195,8 @@ def sqli_url(ctx, url):
                 for _ap in ai_mod.payload_ideas_for(ctx, "sqli", url):
                     _r = client.fetch(with_param(url, name, orig + _ap))
                     _err = _sql_error_in(_r.body)
-                    if _r.status and _err:
+                    if _r.status and _err and \
+                            _sql_error_context(_r.body) != _base_err:
                         _ai_hit = (_r, _err, _ap)
                         break
             except Exception:
@@ -190,7 +245,7 @@ def sqli_url(ctx, url):
             continue
 
         # 3) boolean-based differential
-        base = client.fetch(url)
+        base = _base_resp
         waf_hit = [False]
 
         def _bool_pair(p_true, p_false):
@@ -203,13 +258,17 @@ def sqli_url(ctx, url):
         # context families: plain string, comment-terminated string
         # (survives LIKE '%..%' templates), and numeric (no quotes)
         bool_families = [
-            (f"{orig}' AND '1'='1", f"{orig}' AND '1'='2"),
-            (f"{orig}' AND '1'='1'-- -", f"{orig}' AND '1'='2'-- -"),
-            (f"{orig} AND 1=1", f"{orig} AND 1=2"),
+            (f"{orig}' AND '1'='1", f"{orig}' AND '1'='2",
+             f"{orig}' AND '2'='2", f"{orig}' AND '2'='3"),
+            (f"{orig}' AND '1'='1'-- -", f"{orig}' AND '1'='2'-- -",
+             f"{orig}' AND '2'='2'-- -", f"{orig}' AND '2'='3'-- -"),
+            (f"{orig} AND 1=1", f"{orig} AND 1=2",
+             f"{orig} AND 2=2", f"{orig} AND 2=3"),
         ]
+        bool_confirm = None
         t = f_ = None
         variant_note = ""
-        for pt, pf in bool_families:
+        for pt, pf, pt2, pf2 in bool_families:
             t, f_ = _bool_pair(pt, pf)
             if t.body and f_.body:
                 # contrast rule: TRUE tracks the baseline while FALSE
@@ -220,6 +279,7 @@ def sqli_url(ctx, url):
                 _stf = _sim(ctx, t.body, f_.body)
                 if (_st > 0.95 and _sf < 0.80) or \
                         (_st > 0.90 and _stf < 0.95 and _st - _stf > 0.03):
+                    bool_confirm = (pt2, pf2)
                     break  # differential found in this context
                 t = f_ = None
         if waf_hit[0] and t is None:
@@ -233,6 +293,18 @@ def sqli_url(ctx, url):
             stf = _sim(ctx, t.body, f_.body)
             if (st > 0.95 and sf < 0.80) or \
                     (st > 0.90 and stf < 0.95 and st - stf > 0.03):
+                # Reproducibility: a SECOND tautology pair (2=2 / 2=3)
+                # must split the same way. A one-off content wobble
+                # (rotating banner, A/B test) cannot pass both pairs;
+                # unconfirmed differentials stay a lead, not Confirmed.
+                _conf = "Confirmed"
+                if bool_confirm and not variant_note:
+                    _t2, _f2 = _bool_pair(*bool_confirm)
+                    if not (_t2.body and _f2.body
+                            and _sim(ctx, t.body, _t2.body) > 0.90
+                            and _sim(ctx, f_.body, _f2.body) > 0.90
+                            and _sim(ctx, _t2.body, _f2.body) < 0.98):
+                        _conf = "Needs manual confirmation"
                 F.add("High", "SQL Injection (boolean-based blind)", url,
                       f"Parameter '{name}' is interpreted as SQL: TRUE condition "
                       f"matches the baseline ({st:.0%} similar), FALSE diverges "
@@ -241,6 +313,7 @@ def sqli_url(ctx, url):
                             f"base/FALSE={sf:.2f} TRUE/FALSE={stf:.2f}"
                             f"{variant_note}",
                       param=name, resp=t, cwe="CWE-89",
+                      confidence=_conf,
                       payload=(pt if not variant_note
                                else f"{orig}'/**/aNd/**/'1'='1"))
                 continue
@@ -345,20 +418,24 @@ def xss_url(ctx, url):
             if _waf_blocked(r):
                 for variant in XSS_WAF_VARIANTS:
                     rv = client.fetch(with_param(url, name, variant))
-                    if rv.status and variant in rv.body:
+                    if rv.status and _is_html_resp(rv) and \
+                            _payload_executes(rv.body, variant):
                         hit = (rv, variant, " (WAF-evasion variant)")
                         break
                 if hit:
                     break
                 continue
-            if r.status and payload in r.body:
+            if r.status and _is_html_resp(r) and \
+                    _payload_executes(r.body, payload):
                 hit = (r, payload, "")
                 break
         if hit:
             r, payload, vnote = hit
             # reproducibility: a second, different payload must also reflect
             r2 = client.fetch(with_param(url, name, XSS_CONFIRM_PAYLOAD))
-            verified = bool(r2.status and XSS_CONFIRM_PAYLOAD in r2.body)
+            verified = bool(r2.status and _is_html_resp(r2) and
+                            _payload_executes(r2.body,
+                                              XSS_CONFIRM_PAYLOAD))
             F.add("High", "Cross-Site Scripting (reflected)", url,
                   f"Parameter '{name}' reflects the payload into the HTML "
                   f"without encoding; it executes in a victim's browser."
@@ -382,6 +459,7 @@ def cmdi_url(ctx, url):
     expr = "WSC$((7000+391))Z"
     token = "WSC7391Z"
     for name, orig in params_of(url):
+        _base_body = client.fetch(url).body or ""
         for tpl in (";echo {t}", "|echo {t}", "$(echo {t})", "`echo {t}`",
                     "&echo {t}", "||echo {t}"):
             value = orig + tpl.format(t=expr)
@@ -398,7 +476,8 @@ def cmdi_url(ctx, url):
         for tpl in ("& type C:\\Windows\\win.ini",
                     "| type C:\\Windows\\win.ini"):
             r = client.fetch(with_param(url, name, orig + tpl))
-            if r.status and "[fonts]" in (r.body or ""):
+            if r.status and "[fonts]" in (r.body or "") and \
+                    "[fonts]" not in _base_body:
                 F.add("Critical", "OS Command Injection", url,
                       f"Parameter '{name}' is passed to a Windows shell; "
                       f"an injected `type` command returned win.ini "
@@ -441,21 +520,42 @@ def ssti_url(ctx, url):
     client, F = ctx.client, ctx.findings
     a, b = 7331, 7
     expect = str(a * b)
-    probes = [("{{" + f"{a}*{b}" + "}}", "Jinja2/Twig/Nunjucks"),
-              ("${" + f"{a}*{b}" + "}", "FreeMarker/EL"),
-              ("#{" + f"{a}*{b}" + "}", "Ruby/ERB-style"),
-              ("<%=" + f" {a}*{b} " + "%>", "ERB/EJS"),
-              ("{{" + f"{a}*{b}" + "}}", "Twig")]
+    probes = [("{{" + f"{a}*{b}" + "}}", "{{" + f"{a}*{b + 1}" + "}}",
+               "Jinja2/Twig/Nunjucks"),
+              ("${" + f"{a}*{b}" + "}", "${" + f"{a}*{b + 1}" + "}",
+               "FreeMarker/EL"),
+              ("#{" + f"{a}*{b}" + "}", "#{" + f"{a}*{b + 1}" + "}",
+               "Ruby/ERB-style"),
+              ("<%=" + f" {a}*{b} " + "%>", "<%=" + f" {a}*{b + 1} " + "%>",
+               "ERB/EJS")]
+    expect2 = str(a * (b + 1))
     for name, orig in params_of(url):
-        for payload, engine in probes:
+        _base_body = client.fetch(url).body or ""
+        for payload, payload2, engine in probes:
             r = client.fetch(with_param(url, name, orig + payload))
-            if r.status and expect in r.body and payload not in r.body:
+            if r.status and expect in r.body and payload not in r.body \
+                    and expect not in _base_body:
+                # A page that merely CONTAINS the number 51317 (price,
+                # id, counter) is not SSTI: a second, different
+                # multiplication must also compute server-side.
+                r2 = client.fetch(with_param(url, name, orig + payload2))
+                confirmed = bool(r2.status and expect2 in r2.body
+                                 and payload2 not in r2.body
+                                 and expect2 not in _base_body)
                 F.add("Critical", "Server-Side Template Injection", url,
                       f"Parameter '{name}' is evaluated by a template engine "
-                      f"({engine}): {a}*{b} was computed server-side to {expect}. "
-                      f"SSTI typically escalates to RCE.",
-                      proof=f"{payload} -> {expect} in response", param=name,
-                      resp=r, cwe="CWE-1336", payload=orig + payload)
+                      f"({engine}): {a}*{b} was computed server-side to {expect}"
+                      + (f" and {a}*{b + 1} to {expect2}." if confirmed
+                         else "; a second multiplication did not confirm, "
+                              "so treat this as a lead.")
+                      + " SSTI typically escalates to RCE.",
+                      proof=f"{payload} -> {expect} in response"
+                            + (f"; {payload2} -> {expect2}" if confirmed
+                               else ""),
+                      param=name, resp=r, cwe="CWE-1336",
+                      confidence="Confirmed" if confirmed
+                      else "Needs manual confirmation",
+                      payload=orig + payload)
                 return
 
 
@@ -473,18 +573,23 @@ def lfi_url(ctx, url):
               "php://filter/convert.base64-encode/resource=index.php",
               "/etc/passwd"]
     for name, orig in params_of(url):
+        _base_body = client.fetch(url).body or ""
         for probe in probes:
             r = client.fetch(with_param(url, name, probe))
             if not r.status:
                 continue
-            if re.search(r"root:.*:0:0:", r.body):
+            if re.search(r"root:.*:0:0:", r.body) and \
+                    not re.search(r"root:.*:0:0:", _base_body):
                 F.add("Critical", "Local File Inclusion / Path Traversal", url,
                       f"Parameter '{name}' reads arbitrary files outside the web "
                       f"root; /etc/passwd contents were returned.",
                       proof=r.body[r.body.find("root:"):r.body.find("root:") + 120],
                       param=name, resp=r, cwe="CWE-22", payload=probe)
                 return
-            if "for 16-bit app support" in r.body or "[fonts]" in r.body:
+            if ("for 16-bit app support" in r.body
+                    or "[fonts]" in r.body) and \
+                    "[fonts]" not in _base_body and \
+                    "for 16-bit app support" not in _base_body:
                 F.add("Critical", "Local File Inclusion / Path Traversal", url,
                       f"Parameter '{name}' read C:\\windows\\win.ini.",
                       proof="[fonts] section of win.ini in response",
@@ -518,7 +623,12 @@ def redirect_url(ctx, url):
         if name.lower() in REDIRECT_NAMES or val.startswith(("http://", "https://", "//")):
             r = client.fetch(with_param(url, name, "https://example.org/wscan-probe"))
             loc = r.header("location")
-            if r.status in (301, 302, 303, 307, 308) and "example.org" in loc:
+            # Substring is not proof: /login?next=https://example.org/..
+            # stays on-site. The Location's own host must be the probe.
+            _loc_host = urllib.parse.urlsplit(
+                urllib.parse.urljoin(url, loc)).hostname or ""
+            if r.status in (301, 302, 303, 307, 308) and \
+                    _loc_host == "example.org":
                 F.add("Medium", "Open Redirect", url,
                       f"Parameter '{name}' redirects the browser to an arbitrary "
                       f"external URL — usable for phishing/token theft.",
@@ -694,17 +804,36 @@ def cors_check(ctx, url):
     acao = r.header("access-control-allow-origin")
     acac = r.header("access-control-allow-credentials")
     if acao == origin:
+        # "ANY origin" needs a second, different origin reflected too;
+        # a one-entry allow-list that happens to match the probe is
+        # not the same flaw.
+        origin2 = "https://second-probe.attacker.example"
+        r2 = client.fetch(url, headers={"Origin": origin2})
+        any_origin = r2.header("access-control-allow-origin") == origin2
         sev = "High" if acac.lower() == "true" else "Medium"
         F.add(sev, "Cross-Origin Resource Sharing (CORS) Misconfiguration", url,
-              f"The server reflects ANY Origin with "
-              f"Access-Control-Allow-Origin: {origin}"
+              ("The server reflects ANY Origin with "
+               f"Access-Control-Allow-Origin: {origin}"
+               if any_origin else
+               f"The server reflects the probe Origin {origin} "
+               "(a second origin was not reflected — verify the "
+               "allow-list before calling this arbitrary-origin)")
               + (" and allows credentials — any website can read authenticated "
-                 "responses." if sev == "High" else "."),
-              proof=f"ACAO reflects {origin}; ACAC={acac or 'absent'}",
-              resp=r, cwe="CWE-942", dedupe_key=("cors",))
+                 "responses." if sev == "High" and any_origin else "."),
+              proof=f"ACAO reflects {origin}; ACAC={acac or 'absent'}"
+                    + (f"; second origin {origin2} also reflected"
+                       if any_origin else "; second origin not reflected"),
+              resp=r, cwe="CWE-942", dedupe_key=("cors",),
+              confidence="Confirmed" if any_origin
+              else "Needs manual confirmation")
     elif acao == "*" and acac.lower() == "true":
-        F.add("Medium", "Cross-Origin Resource Sharing (CORS) Misconfiguration", url,
-              "Wildcard origin combined with credentials.",
+        # Browsers REJECT credentialed reads under ACAO:* — a hygiene
+        # signal, not readable authenticated data. Low, said plainly.
+        F.add("Low", "Cross-Origin Resource Sharing (CORS) Misconfiguration", url,
+              "Wildcard origin combined with credentials. Browsers "
+              "reject credentialed responses under ACAO:*, so this is "
+              "not directly exploitable, but the policy is incoherent "
+              "and should be an explicit allow-list.",
               proof="ACAO: * with ACAC: true", resp=r, cwe="CWE-942")
 
 
@@ -746,9 +875,11 @@ def ssrf_url(ctx, url):
             "token": token, "kind": "SSRF", "url": url, "param": name, "resp": r,
             "payload": probe_url})
         # direct metadata probes (in-band proof if the app echoes the fetch)
+        _base_body = client.fetch(url).body or ""
         for provider, meta_url, marker in CLOUD_METADATA_PROBES:
             meta = client.fetch(with_param(url, name, meta_url))
-            if meta.status and re.search(marker, meta.body or ""):
+            if meta.status and re.search(marker, meta.body or "") and \
+                    not re.search(marker, _base_body):
                 F.add("Critical",
                       "Server-Side Request Forgery (cloud metadata)", url,
                       f"Parameter '{name}' made the server fetch the "
@@ -775,6 +906,14 @@ def finalize_oob(ctx):
                  f"at {hit['time']} (User-Agent: "
                  f"{hit['headers'].get('User-Agent', '?')})")
         if pend["kind"] == "SSRF":
+            # Same param already proven in-band (remote content
+            # embedded): the OOB callback is the same root cause,
+            # not a second Critical.
+            if any("Remote File Inclusion" in f["title"]
+                   and f["url"] == pend["url"]
+                   and f.get("param") == pend["param"]
+                   for f in ctx.findings.items):
+                continue
             ctx.findings.add(
                 "Critical", "Server-Side Request Forgery (out-of-band confirmed)",
                 pend["url"],
@@ -855,11 +994,31 @@ def host_header_check(ctx, base):
     r = client.fetch(base, headers={"Host": evil,
                                     "X-Forwarded-Host": evil})
     if r.status and evil in (r.body or ""):
-        F.add("Medium", "Host Header Injection", base,
-              "The application builds absolute URLs from the unvalidated Host "
-              "header — password-reset poisoning / cache poisoning vector.",
-              proof=f"Injected host '{evil}' reflected in response body",
-              resp=r, cwe="CWE-644", payload=evil)
+        # Reflection in page TEXT is not URL building. Proof is the
+        # forged host inside a URL-bearing attribute (href/src/action)
+        # or the Location header; text-only stays a lead.
+        in_url = bool(re.search(
+            r"(?:href|src|action|formaction|content)\s*=\s*[\"'][^\"']*"
+            + re.escape(evil), r.body or "", re.I)) or \
+            evil in r.header("location")
+        if in_url:
+            F.add("Medium", "Host Header Injection", base,
+                  "The application builds absolute URLs from the "
+                  "unvalidated Host header — password-reset poisoning / "
+                  "cache poisoning vector.",
+                  proof=f"Injected host '{evil}' inside a URL in the "
+                        "response",
+                  resp=r, cwe="CWE-644", payload=evil)
+        else:
+            F.add("Low", "Host Header Injection", base,
+                  "The forged Host value is reflected in page text "
+                  "only — no URL built from it was observed. Verify "
+                  "password-reset / absolute-URL generation manually "
+                  "before reporting host-header injection.",
+                  proof=f"Injected host '{evil}' reflected in response "
+                        "body text (not in any URL)",
+                  resp=r, cwe="CWE-644", payload=evil,
+                  confidence="Needs manual confirmation")
 
 
 # ------------------------------------------------------------------ forms
@@ -882,6 +1041,8 @@ def smart_value(name, itype):
         return "Str0ng!Pass1"
     if itype == "url" or "website" in n or n == "url":
         return "https://example.com"
+    if n in ("id", "uid", "pid", "user_id", "page", "limit", "offset"):
+        return "1"
     if itype == "number" or "age" in n:
         return "30"
     if "amount" in n or "price" in n:
@@ -944,16 +1105,36 @@ def forms_check(ctx, page_url, form, all_page_urls):
         for payload in _form_payloads:
             action, r = _submit_form(client, page_url, form,
                                      _form_fields(form, {fname: payload}))
-            if r.status and payload in (r.body or ""):
+            if r.status and _is_html_resp(r) and \
+                    _payload_executes(r.body, payload):
+                # second, different payload must reflect the same way
+                _a2, _r2 = _submit_form(
+                    client, page_url, form,
+                    _form_fields(form, {fname: XSS_CONFIRM_PAYLOAD}))
+                _verified = bool(_r2.status and _is_html_resp(_r2) and
+                                 _payload_executes(_r2.body,
+                                                   XSS_CONFIRM_PAYLOAD))
                 F.add("High", "Cross-Site Scripting (reflected, form)", action,
                       f"Form field '{fname}' on {page_url} reflects the payload "
-                      f"unescaped.", proof=f"Payload reflected: {payload}",
-                      param=fname, resp=r, cwe="CWE-79", payload=payload)
+                      f"unescaped."
+                      + ("" if _verified else
+                         " A second confirmation payload did not "
+                         "reflect — single observation, tentative."),
+                      proof=f"Payload reflected: {payload}"
+                            + (" | confirmed with a second payload"
+                               if _verified else ""),
+                      param=fname, resp=r, cwe="CWE-79", payload=payload,
+                      confidence="Confirmed" if _verified else "Tentative")
                 break
+        # negative control: clean submission must not already error
+        _ba, _br = _submit_form(client, page_url, form,
+                                _form_fields(form, {fname: "test"}))
+        _base_err = _sql_error_context(_br.body)
         action, r = _submit_form(client, page_url, form,
                                  _form_fields(form, {fname: "test'"}))
         err = _sql_error_in(r.body)
-        if r.status and err:
+        if r.status and err and \
+                _sql_error_context(r.body) != _base_err:
             F.add("High", "SQL Injection (form, error-based)", action,
                   f"Form field '{fname}' on {page_url} triggers a database error.",
                   proof=f"DB error: {err}", param=fname, resp=r, cwe="CWE-89",
@@ -968,10 +1149,13 @@ def forms_check(ctx, page_url, form, all_page_urls):
         ctx.oob_pending.append({"token": token, "kind": "BlindXSS",
                                 "url": action, "param": fname, "resp": r,
                                 "payload": beacon})
+        # Proof is the planted beacon SCRIPT served unescaped — not
+        # "marker text somewhere on a page that has some script tag"
+        # (an HTML-encoded comment on any scripted page passed that).
+        _beacon_tag = beacon.split(stored_marker)[0]
         for u in all_page_urls:
             rr = client.fetch(u)
-            if rr.status and stored_marker in (rr.body or "") \
-                    and "<script" in (rr.body or "").lower():
+            if rr.status and _beacon_tag in (rr.body or ""):
                 F.add("High", "Cross-Site Scripting (stored)", u,
                       f"Payload submitted via form field '{fname}' on {page_url} "
                       f"persists and is served unescaped on {u}. The request "
@@ -1337,6 +1521,36 @@ CONTENT_VALIDATORS = {
     "/.git/HEAD": lambda r: "ref:" in (r.body or ""),
     "/.env": lambda r: re.search(r"^\w+=", r.body or "", re.M),
     "/.aws/credentials": lambda r: "[" in (r.body or ""),
+    "/.git/config": lambda r: "[core]" in (r.body or "")
+    or "repositoryformatversion" in (r.body or ""),
+    "/.svn/entries": lambda r: bool(re.match(
+        r"\s*\d+\s*\n", r.body or "")) or "svn:" in (r.body or ""),
+    "/config.php.bak": lambda r: "<?php" in (r.body or ""),
+    "/wp-config.php.bak": lambda r: "<?php" in (r.body or "")
+    or "DB_NAME" in (r.body or ""),
+    "/.DS_Store": lambda r: "Bud1" in (r.body or ""),
+    "/server-status": lambda r: "Apache Server Status" in (r.body or "")
+    or "Server uptime" in (r.body or ""),
+    "/actuator/env": lambda r: "propertySources" in (r.body or "")
+    or "activeProfiles" in (r.body or ""),
+    "/actuator/health": lambda r: '"status"' in (r.body or ""),
+    "/swagger-ui.html": lambda r: "swagger" in (r.body or "").lower(),
+    "/swagger-ui/": lambda r: "swagger" in (r.body or "").lower(),
+    "/api-docs": lambda r: '"paths"' in (r.body or "")
+    or '"openapi"' in (r.body or "") or '"swagger"' in (r.body or ""),
+    "/elmah.axd": lambda r: "elmah" in (r.body or "").lower()
+    or "Error Log" in (r.body or ""),
+    "/trace.axd": lambda r: "Application Trace" in (r.body or ""),
+    "/web.config": lambda r: "<configuration" in (r.body or ""),
+    "/composer.json": lambda r: '"require"' in (r.body or "")
+    or '"name"' in (r.body or ""),
+    "/package.json": lambda r: '"name"' in (r.body or "")
+    or '"dependencies"' in (r.body or ""),
+    "/Dockerfile": lambda r: bool(re.search(
+        r"(?im)^\s*FROM\s+\S+", r.body or "")),
+    "/.well-known/security.txt": lambda r: "Contact:" in (r.body or ""),
+    "/debug": lambda r: bool(re.search(
+        r"(?i)debug|stack ?trace|werkzeug|django", r.body or "")),
 }
 
 
@@ -1498,10 +1712,14 @@ def jwt_check(ctx, pages):
         url0 = pages[0][0] if pages else ""
         if alg.lower() == "none":
             F.add("High", "JSON Web Token: alg=none accepted format", url0,
-                  "A token with alg=none was found; if the server accepts it, "
-                  "authentication can be forged without any key.",
+                  "A token with alg=none was found; IF the server "
+                  "accepts unsigned tokens, authentication can be "
+                  "forged without any key. Acceptance was not proven "
+                  "by finding the token — verify by replaying a forged "
+                  "alg=none token against an authenticated endpoint.",
                   proof=f"header={header} payload={str(payload)[:150]}",
-                  resp=resp0, cwe="CWE-327")
+                  resp=resp0, cwe="CWE-327",
+                  confidence="Needs manual confirmation")
             continue
         if alg.upper().startswith("HS"):
             signing_input = f"{head_b64}.{payload_b64}".encode()

@@ -9,19 +9,25 @@ from .client import Client
 RESTRICTED_PATH = ("/admin", "/account", "/settings", "/profile",
                    "/dashboard", "/manage", "/console", "/backend")
 RESTRICTED_WORDS = ("logout", "sign out", "user management",
-                    "admin panel", "control panel")
+                    "admin panel", "control panel", "admin dashboard",
+                    "admin area", "admin user", "admin config",
+                    "account settings", "my account")
 
 
 def _looks_restricted(url, body):
     path = urllib.parse.urlsplit(url).path.lower()
-    if any(p in path for p in RESTRICTED_PATH):
-        return True
     # ignore words that only appear inside links ("Admin panel" nav links
     # exist on plenty of public pages)
     import re as _re
     text = _re.sub(r"<a\b[^>]*>.*?</a>", "", body or "", flags=_re.I | _re.S)
     low = text.lower()
-    return any(w in low for w in RESTRICTED_WORDS) and "login" not in path
+    has_words = any(w in low for w in RESTRICTED_WORDS)
+    if "login" in path:
+        return False
+    # Path alone is not proof: a soft-404 /admin (bait server) is the
+    # not-found page, not restricted content. Restricted CONTENT must
+    # be in the body; a restricted path strengthens, never replaces it.
+    return has_words
 
 
 ADMIN_PATH = ("/admin", "/manage", "/console", "/backend", "/dashboard")
@@ -52,6 +58,7 @@ def build(ctx, pages, limit=60):
     for url, primary_resp in pages[:limit]:
         row = {"url": url, "results": {}}
         bodies = {}
+        resps = {}
         for label, client in sessions:
             if label == "primary":
                 r = primary_resp
@@ -60,19 +67,24 @@ def build(ctx, pages, limit=60):
             row["results"][label] = {"status": r.status,
                                      "length": len(r.body or "")}
             bodies[label] = r.body or ""
+            resps[label] = r
         matrix.append(row)
         user_body = bodies.get("primary", "")
         restricted = _looks_restricted(url, user_body)
         # anonymous reaching restricted content identical to a logged-in view
         anon = row["results"].get("anonymous", {})
-        if restricted and anon.get("status") == 200 and \
+        _cal = getattr(ctx, "calibrator", None)
+        _soft = _cal is not None and (
+            _cal.is_soft404(primary_resp)
+            or _cal.is_soft404(resps.get("anonymous")))
+        if restricted and not _soft and anon.get("status") == 200 and \
                 _sim(ctx, bodies.get("anonymous", ""), user_body) > 0.85 and \
                 len(user_body) > 120:
             F.add("High", "Restricted Page Accessible Without Authentication",
                   url,
-                  "An anonymous request receives the same content as the "
-                  "authenticated session on a page that appears restricted "
-                  "(admin/account area markers).",
+                  "An anonymous request receives the same restricted "
+                  "content as the primary session (admin/account area "
+                  "markers in the body, not just the path).",
                   proof=f"anon vs user similarity "
                         f"{_sim(ctx, bodies.get('anonymous',''), user_body):.2f}, "
                         f"both HTTP 200",
