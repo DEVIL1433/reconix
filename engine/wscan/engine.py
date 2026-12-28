@@ -27,7 +27,7 @@ from .report3 import group_findings, risk_score
 PROFILES = {
     "quick": ["recon", "headers", "dom", "cors", "hostheader", "passive",
               "discovery", "graphql", "jwt", "csrf", "rules", "bypass403",
-              "rsc", "apispec", "nextjsmw"],
+              "rsc", "apispec", "nextjsmw", "adminer", "authentik"],
     "full": ["recon", "headers", "dom", "cors", "hostheader", "passive",
              "takeover", "cloud", "cms",
              "sqli", "xss", "cmdi", "ssti", "lfi", "redirect", "crlf", "ssrf",
@@ -37,7 +37,7 @@ PROFILES = {
              "browser", "matrix", "extrecon", "smuggling", "websocket",
              "bypass403", "bizlogic", "proof", "chains",
              "protopollution", "deser", "xpath", "hpp", "rsc", "apispec",
-             "nextjsmw"],
+             "nextjsmw", "adminer", "authentik"],
     "api": ["recon", "headers", "cors", "passive", "graphql", "jwt", "api",
             "ratelimit", "rules", "websocket", "smuggling", "bypass403",
             "deser"],
@@ -777,6 +777,23 @@ def run_scan(target, opts=None, on_event=None):
                                                    page_urls=page_urls)
         except Exception as e:
             emit("phase", f"Next.js middleware check partial failure: {e}")
+    if "adminer" in enabled and not ctx.stop.is_set():
+        # Adminer pre-auth RCE (GHSA-ppcf-545x-q33p): affected
+        # disclosed version + PostgreSQL driver on a reachable
+        # login page; the exploit itself is never sent.
+        try:
+            checks5.adminer_rce_check(ctx, target, page_urls=page_urls)
+        except Exception as e:
+            emit("phase", f"Adminer check partial failure: {e}")
+    if "authentik" in enabled and not ctx.stop.is_set():
+        # authentik forward-auth bypass (CVE-2026-160086):
+        # differential proof on protected paths behind the
+        # outpost gate.
+        try:
+            checks5.authentik_forward_auth_check(
+                ctx, target, page_urls=page_urls)
+        except Exception as e:
+            emit("phase", f"authentik check partial failure: {e}")
     if "apispec" in enabled and not ctx.stop.is_set():
         # Secrets in a public OpenAPI/Swagger spec: the check only
         # reads the usual spec locations and only reports masked

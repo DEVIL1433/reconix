@@ -550,6 +550,252 @@ def nextjs_middleware_bypass_check(ctx, url, page_urls=None):
             return
 
 
+# ------------------------------------------------ Adminer pre-auth RCE (4.10)
+# Adminer pre-auth RCE — GHSA-ppcf-545x-q33p (CVSS 9.8, disclosed
+# 25 Dec 2026, no CVE assigned at disclosure): Adminer connects to
+# the database server named in the login request BEFORE checking
+# credentials, and its PDO PostgreSQL driver built the libpq
+# connection string from the database name without rejecting a NUL
+# byte, so a visitor with no account could smuggle connection
+# options (sslkey) and load a supplied file as a library. Affected:
+# every release through 6.3.3 (incl. the 5.x line, which has no
+# fixed release); fixed in 6.3.4. The published attack needs the
+# pdo_pgsql driver, outbound connection, an executable temp dir and
+# OpenSSL 3.x engine support — only the first is visible from
+# outside, as the PostgreSQL option in the login form's driver list.
+#
+# The exploit itself is never sent. The check reports only when the
+# login page answers anonymously with a real Adminer form, the
+# version it discloses is in the affected range, the PostgreSQL
+# driver option is offered, and a random control path does not
+# answer with the same Adminer page (SPA catch-all guard). An
+# undisclosed version is never claimed, and an affected version
+# without the PostgreSQL driver is not claimed either — the
+# published attack cannot run through a driver that is not there.
+_ADMINER_PATHS = ("/adminer.php", "/adminer/", "/adminer/adminer.php")
+_ADMINER_VERSION = re.compile(
+    r'class=["\']version["\']>\s*(\d+)\.(\d+)\.(\d+)'
+    r'|Adminer\s+(\d+)\.(\d+)\.(\d+)', re.I)
+
+
+def _adminer_page(resp):
+    """(is_adminer_login, version_tuple_or_None, has_pgsql)."""
+    if resp is None or resp.status != 200 or not resp.body:
+        return False, None, False
+    body = resp.body
+    low = body.lower()
+    if "adminer" not in low:
+        return False, None, False
+    # A real login form, not a page that merely mentions Adminer.
+    if "auth[driver]" not in low and "auth[username]" not in low:
+        return False, None, False
+    if "adminer.org" not in low and ">adminer<" not in low:
+        return False, None, False
+    version = None
+    m = _ADMINER_VERSION.search(body)
+    if m:
+        version = tuple(int(g) for g in m.groups() if g is not None)
+    has_pgsql = ('value="pgsql"' in low or "value='pgsql'" in low
+                 or ">postgresql<" in low)
+    return True, version, has_pgsql
+
+
+def adminer_rce_check(ctx, url, page_urls=None):
+    """Adminer pre-auth RCE exposure (GHSA-ppcf-545x-q33p).
+
+    Crawled Adminer URLs first, then the usual locations. One
+    finding per site. Never raises, never sends the exploit."""
+    client, F = ctx.client, ctx.findings
+    parts = urllib.parse.urlsplit(url)
+    root = f"{parts.scheme}://{parts.netloc}"
+    candidates = []
+    for u in (page_urls or []):
+        p = urllib.parse.urlsplit(u)
+        if p.netloc == parts.netloc and "adminer" in p.path.lower():
+            if p.path not in candidates:
+                candidates.append(p.path)
+    for path in _ADMINER_PATHS:
+        if path not in candidates:
+            candidates.append(path)
+    for path in candidates[:8]:
+        if ctx.stop.is_set():
+            return
+        target = root + path
+        try:
+            r = client.fetch(target)
+        except Exception:
+            continue
+        is_adminer, version, has_pgsql = _adminer_page(r)
+        if not is_adminer or version is None:
+            continue
+        if version >= (6, 3, 4) or not has_pgsql:
+            continue
+        # Control: a random path must not serve the same Adminer
+        # page, or this is a catch-all, not an Adminer install.
+        try:
+            ctrl = client.fetch(root + "/reconix-control-7f3a.php")
+        except Exception:
+            continue
+        if _adminer_page(ctrl)[0]:
+            continue
+        ver = ".".join(str(n) for n in version)
+        F.add("Critical",
+              "Adminer Pre-Auth RCE (GHSA-ppcf-545x-q33p)",
+              target,
+              f"This site exposes an Adminer {ver} login page with "
+              "the PostgreSQL driver offered. Every Adminer release "
+              "through 6.3.3 lets a visitor with no account run "
+              "code on the server through that login page "
+              "(GHSA-ppcf-545x-q33p, CVSS 9.8, disclosed 25 Dec "
+              "2026): Adminer connects to the database server named "
+              "in the request before checking credentials, and a "
+              "NUL byte in the database name turns the username "
+              "field into connection options. The remaining attack "
+              "conditions (outbound connection, executable temp "
+              "directory, OpenSSL engine support) cannot be seen "
+              "from outside, so treat this as exposed until "
+              "upgraded. Replace Adminer with 6.3.4 or newer (the "
+              "5.x line has no fixed release — move to 6.3.4), "
+              "delete old copies under other filenames, put HTTP "
+              "authentication or a VPN in front of it, and search "
+              "access logs for %00 in the db parameter together "
+              "with sslkey in username. "
+              f"Evidence: GET {path} -> 200 Adminer {ver} login "
+              "form offering PostgreSQL; random control path did "
+              "not serve an Adminer page. The exploit was not sent.",
+              proof=f"GET {path}: 200, Adminer {ver} login form, "
+                    f"PostgreSQL driver offered; control path "
+                    f"{ctrl.status}, not an Adminer page",
+              confidence="Confirmed (affected version + driver "
+                         "exposed)",
+              cwe="CWE-88", resp=r,
+              dedupe_key=("ghsa", "GHSA-ppcf-545x-q33p", "adminer"))
+        return
+
+
+# --------------------------------------- authentik forward-auth (4.10)
+# authentik nginx forward-auth bypass — CVE-2026-160086 (CVSS 9.1,
+# CVE published 26 Dec 2026; fixed 25 Nov 2026 in 2026.5.9 /
+# 2026.8.7, 2026.11 line not affected): the proxy outpost exempts
+# its own /outpost.goauthentik.io endpoints from the session check,
+# and nginx resolves encoded traversal sequences the outpost does
+# not, so /outpost.goauthentik.io/..%2f<protected> is waved through
+# by the outpost and then served as the protected resource —
+# anonymous read/write on apps behind the forward-auth proxy.
+#
+# Proof is a differential, never a version claim: a protected path
+# must refuse a plain request, must still refuse the same traversal
+# under a random control prefix (so a generic traversal opener is
+# not mislabelled as this CVE), must open with real content under
+# the outpost prefix, and must refuse again afterwards. The plain
+# refusal (or the home page) must carry an authentik marker, so
+# the finding is only named for this product when the product is
+# actually the gate. Only GETs are sent.
+_AUTHENTIK_MARKERS = ("authentik", "outpost.goauthentik.io",
+                      "/if/flow/")
+
+
+def _has_authentik_marker(resp):
+    if resp is None:
+        return False
+    hay = ((resp.header("location") or "") + " "
+           + (resp.body or "")[:4000]).lower()
+    return any(m in hay for m in _AUTHENTIK_MARKERS)
+
+
+def authentik_forward_auth_check(ctx, url, page_urls=None):
+    """authentik forward-auth bypass (CVE-2026-160086).
+
+    Candidate protected paths come from the crawled pages first,
+    then the site root and a small common list. One finding per
+    site, on the first proven path. Never raises."""
+    client, F = ctx.client, ctx.findings
+    parts = urllib.parse.urlsplit(url)
+    root = f"{parts.scheme}://{parts.netloc}"
+    try:
+        base = client.fetch(url)
+    except Exception:
+        return
+    base_marked = _has_authentik_marker(base)
+    candidates = []
+    for u in (page_urls or []):
+        p = urllib.parse.urlsplit(u)
+        if p.netloc == parts.netloc and _NEXT_MW_HINT.search(p.path):
+            if p.path not in candidates:
+                candidates.append(p.path)
+    for path in ("/",) + _NEXT_MW_PATHS:
+        if path not in candidates:
+            candidates.append(path)
+    for path in candidates[:16]:
+        if ctx.stop.is_set():
+            return
+        target = root + path
+        try:
+            plain = client.fetch(target)
+        except Exception:
+            continue
+        if not _mw_is_protected(plain):
+            continue
+        if not (base_marked or _has_authentik_marker(plain)):
+            continue
+        suffix = path.lstrip("/")
+        # Control: the same traversal under a random prefix must
+        # NOT open the gate.
+        try:
+            ctrl = client.fetch(
+                root + "/reconix-control-7f3a/..%2f" + suffix)
+        except Exception:
+            continue
+        if _mw_is_open(ctrl):
+            continue
+        variants = ("/outpost.goauthentik.io/..%2f" + suffix,
+                    "/outpost.goauthentik.io/%2f.." + path)
+        for variant in variants:
+            if ctx.stop.is_set():
+                return
+            try:
+                probe = client.fetch(root + variant)
+            except Exception:
+                continue
+            if not _mw_is_open(probe):
+                continue
+            try:
+                again = client.fetch(target)
+            except Exception:
+                return
+            if not _mw_is_protected(again):
+                return
+            F.add("Critical",
+                  "authentik Forward-Auth Bypass (CVE-2026-160086)",
+                  target,
+                  "This site's login gate is authentik's nginx "
+                  "forward-auth outpost, and the gate can be walked "
+                  "around: a request that starts with the outpost's "
+                  "own prefix and then contains an encoded "
+                  "traversal (..%2f) is waved through without a "
+                  "session and served as the protected page "
+                  "(CVE-2026-160086, CVSS 9.1). Anyone can read — "
+                  "and where the app allows it, change — the "
+                  "protected application with no account. Upgrade "
+                  "authentik AND its proxy outposts to 2026.5.9 or "
+                  "2026.8.7 (or the 2026.11 line), or disable the "
+                  "nginx forward-auth integration until upgraded, "
+                  "and search nginx logs for /outpost.goauthentik.io "
+                  "requests containing encoded traversal sequences. "
+                  f"Evidence: GET {path} -> {plain.status} (login "
+                  f"gate); the same traversal under a random "
+                  f"control prefix -> {ctrl.status} (not open); "
+                  f"GET {variant} -> 200 with the protected "
+                  f"content; plain request again -> {again.status}.",
+                  proof=f"GET {path}: plain {plain.status}, control "
+                        f"prefix traversal {ctrl.status}, "
+                        f"{variant} 200, plain again {again.status}",
+                  confidence="Confirmed (differential proof)",
+                  cwe="CWE-287",
+                  dedupe_key=("cve", "CVE-2026-160086", "authentik"))
+            return
+
+
 # ------------------------------------------------------- API spec secrets
 # OpenAPI / Swagger specs are public documentation — and teams
 # routinely paste real credentials into them (example requests,

@@ -1,3 +1,30 @@
+**New in 4.10 (weekly improvement, 2026-12-28):** two checks from
+this week's disclosures, both proof-guarded. **Adminer pre-auth
+RCE (GHSA-ppcf-545x-q33p, CVSS 9.8, disclosed 25 Dec 2026)** —
+every Adminer release through 6.3.3 connects to the database
+server named in the login request before checking credentials,
+and a NUL byte in the database name turns the username field into
+PostgreSQL connection options, so a visitor with no account can
+run code on the server (fixed in 6.3.4; the 5.x line has no fixed
+release). The exploit is never sent: the check reports only when
+the login page answers anonymously with a real Adminer form, the
+disclosed version is in the affected range, the PostgreSQL driver
+option is offered (the one attack condition visible from
+outside), and a random control path does not serve the same page.
+An undisclosed version, or an affected version without the
+PostgreSQL driver, is never claimed. **authentik nginx
+forward-auth bypass (CVE-2026-160086, CVSS 9.1, CVE published
+26 Dec 2026)** — the proxy outpost exempts its own
+`/outpost.goauthentik.io` endpoints from the session check while
+nginx resolves encoded traversal sequences it does not, so
+`/outpost.goauthentik.io/..%2f<protected>` reaches protected
+apps with no login (fixed in 2026.5.9 / 2026.8.7; 2026.11 line
+not affected). Proof is a differential: a protected path must
+refuse a plain request (with an authentik marker on the gate),
+still refuse the same traversal under a random control prefix,
+open with real content under the outpost prefix, and refuse
+again afterwards.
+
 **New in 4.9 (weekly improvement, 2026-12-21):** two checks from this
 week's CISA KEV batch, both proof-guarded. **Next.js middleware
 authorization bypass (CVE-2025-29927, CVSS 9.1, KEV 16 Dec 2026)** —
@@ -553,6 +580,12 @@ CLI options: `--profile quick|full|api|passive`, `--checks a,b,c`,
   Drupal JSON:API access-bypass exposure (CVE-2026-154269 — affected
   disclosed version AND /jsonapi answering anonymously, control path
   clean; restricted data itself is never read),
+  Adminer pre-auth RCE exposure (GHSA-ppcf-545x-q33p — affected
+  disclosed version AND PostgreSQL driver on a reachable login
+  page, control path clean; the exploit is never sent),
+  authentik forward-auth bypass (CVE-2026-160086 — protected path
+  refuses plain + control-prefix traversal, opens only under the
+  outpost prefix, refuses again after),
   secrets in public OpenAPI/Swagger specs (masked, line-level),
   session pre-auth issuance, cache poisoning, rate-limit burst, race burst,
   sensitive-path discovery.

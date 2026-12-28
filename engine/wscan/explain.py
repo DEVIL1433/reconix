@@ -187,6 +187,17 @@ _RULES = [
      "visitor can switch that step off by adding one special header to "
      "their request. Protected pages then open with no login at all, "
      "so the site needs an upgrade and the header blocked."),
+    (("adminer",),
+     "The database manager page (Adminer) is an old version with a "
+     "known flaw: a visitor with no account can run code on the "
+     "server through its login page. It needs updating to 6.3.4 or "
+     "newer, old copies deleted, and extra login protection in "
+     "front of it."),
+    (("authentik", "forward-auth"),
+     "The site's login gate (authentik) can be walked around with "
+     "a specially written web address, so protected pages open "
+     "with no login at all. The gate software needs its security "
+     "update, or that login method switched off until then."),
     (("json:api",),
      "The site's data feed (JSON:API) does not check properly who may "
      "see restricted content. A visitor with no account can learn "

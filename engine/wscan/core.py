@@ -56,6 +56,8 @@ REMEDIATION = {
     "vBulletin": "Upgrade vBulletin to 6.2.2, 6.2.3 or 6.2.4 Patch Level 1 (or newer); until then block POSTs to /ajax/render/contententry_editor (and routestring=ajax/render/contententry_editor) at the WAF.",
     "CSP": "Add base-uri 'self' and form-action 'self' to the Content-Security-Policy, and remove 'wasm-unsafe-eval' from script-src unless WebAssembly eval is genuinely needed.",
     "Vite": "Take the Vite dev server off the network (bind localhost, remove --host / server.host), upgrade Vite to 6.4.6 / 7.3.8 / 8.1.7 / 8.2.5 / 8.3.7 or newer for your line, restart it, and rotate secrets on that machine if it ran an affected version while reachable.",
+    "Adminer": "Replace Adminer with 6.3.4 or newer (the 5.x line has no fixed release), delete old copies under other filenames, put HTTP authentication or a VPN in front of the login page, and search access logs for %00 in the db parameter together with sslkey in username.",
+    "authentik": "Upgrade authentik and its proxy outposts to 2026.5.9 or 2026.8.7 (or the 2026.11 line), or disable the nginx forward-auth integration until upgraded; search nginx logs for /outpost.goauthentik.io requests containing encoded traversal sequences.",
     "API Spec": "Remove the secret from the published spec and rotate it; never put real credentials in API documentation, and restrict spec endpoints to authenticated users.",
     "Secret Exposed": "Rotate the credential, remove it from the bundle/source map, never ship secrets client-side.",
 }

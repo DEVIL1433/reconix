@@ -34,6 +34,8 @@ EXPLAIN = {
     "vbulletin": "A visitor with no login can run operating-system commands on the forum server — full control of the machine and its database (CVE-2026-137330, vBulletin2Shell).",
     "csp": "The site's Content-Security-Policy leaves a gap: pages or forms can be pointed at another site, or a risky code feature is allowed.",
     "middleware authorization bypass": "Anyone can switch off the login check by adding one header to their request and open protected pages with no account (CVE-2025-29927).",
+    "adminer": "A visitor with no account can run code on the server through the Adminer database login page (GHSA-ppcf-545x-q33p, CVSS 9.8).",
+    "authentik": "Anyone can walk around the authentik login gate with a crafted address and open protected pages with no account (CVE-2026-160086).",
     "drupal json:api": "Anonymous visitors can learn values from restricted content through the JSON:API data feed (CVE-2026-154269, actively exploited).",
     "vite": "A development server is reachable from the network; on affected versions a stranger can read local files and run code on that machine (CVE-2026-140097).",
     "react server components": "One crafted request can make the server run the attacker's commands with no login — the React framework rebuilds data it receives without checking it properly (CVE-2025-55182, React2Shell).",
@@ -138,6 +140,16 @@ ATTACKS = {
         "Open admin/dashboard pages with no login by adding the x-middleware-subrequest header",
         "Call protected API routes that trusted middleware to check the login",
         "Read or change account data the middleware was meant to guard",
+    ],
+    "adminer": [
+        "Run code on the server as the web-server user, with no account, through the login page",
+        "Read database credentials and configuration files the server user can reach",
+        "Use the server as a stepping stone into the internal network",
+    ],
+    "authentik": [
+        "Open protected applications with no login by prefixing the address with the outpost path and an encoded traversal",
+        "Read account/admin data the forward-auth gate was meant to guard",
+        "Change data in the protected app where it accepts writes",
     ],
     "drupal json:api": [
         "Read values from unpublished/restricted content with no account",
@@ -523,7 +535,7 @@ def _wrap(text, width=96):
 
 def to_pdf(result):
     """Minimal valid PDF: summary page + one block per finding."""
-    lines = ["Reconix 4.9 - Vulnerability Report", ""]
+    lines = ["Reconix 4.10 - Vulnerability Report", ""]
     lines += _wrap(executive_summary(result))
     if result.get("ai_narrative"):
         lines += ["", "AI narrative (local model — written from proven "
